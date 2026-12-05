@@ -4,10 +4,10 @@ extends Camera2D
 ## Atmospheric follow camera with velocity look-ahead, dynamic zoom, zone blending, and trauma shake.
 
 @export var target_path: NodePath
-@export var base_zoom: Vector2 = Vector2(1.05, 1.05)
+@export var base_zoom: Vector2 = Vector2(1.18, 1.18)
 @export var follow_speed: float = 7.5
 @export var lookahead_x_distance: float = 115.0
-@export var lookahead_y_offset: float = -48.0
+@export var lookahead_y_offset: float = -58.0
 @export var max_shake_offset: Vector2 = Vector2(18.0, 14.0)
 @export var max_shake_angle_rad: float = 0.025
 
@@ -15,7 +15,7 @@ var _target: Node2D = null
 var _lookahead_x: float = 0.0
 var _lookahead_y: float = 0.0
 var _facing_dir: float = 1.0
-var _current_zoom: Vector2 = Vector2(1.05, 1.05)
+var _current_zoom: Vector2 = Vector2(1.18, 1.18)
 var _base_pos: Vector2 = Vector2.ZERO
 
 var _trauma: float = 0.0

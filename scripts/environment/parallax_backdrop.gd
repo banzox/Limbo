@@ -5,6 +5,7 @@ extends Node2D
 
 const FOG_SHADER: Shader = preload("res://shaders/volumetric_fog.gdshader")
 const RAY_SHADER: Shader = preload("res://shaders/god_rays.gdshader")
+const LANDMARKS_SHADER: Shader = preload("res://shaders/room_landmarks.gdshader")
 const SWAY_SHADER: Shader = preload("res://shaders/wind_sway.gdshader")
 
 @export var level_width: float = 4800.0
@@ -20,6 +21,8 @@ const SWAY_SHADER: Shader = preload("res://shaders/wind_sway.gdshader")
 
 var underwater: float = 0.0
 
+var _landmarks: ColorRect
+var _landmark_material: ShaderMaterial
 var _quality: int = 1
 var _mote_phase: float = 0.0
 var _layer_nodes: Array[Node] = []
@@ -38,6 +41,14 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	var camera: Camera2D = get_viewport().get_camera_2d()
+	if is_instance_valid(camera):
+		var center: Vector2 = camera.get_screen_center_position()
+		var span: Vector2 = get_viewport_rect().size / camera.zoom
+		_landmarks.visible = center.x + span.x * 0.5 > 1980.0
+		if _landmarks.visible:
+			_landmark_material.set_shader_parameter("camera_center", center)
+			_landmark_material.set_shader_parameter("camera_span", span)
 	if _quality == 0 or _motes_canvas == null or _motes.is_empty():
 		return
 	_mote_phase += delta
@@ -236,6 +247,8 @@ func build_layers() -> void:
 	mist_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	mist_layer.add_child(mist_rect)
 
+	_build_landmarks()
+
 	# 5. Drifting Spores / Atmospheric Dust Particles Layer
 	var particle_layer: ParallaxLayer = ParallaxLayer.new()
 	particle_layer.name = "Layer5_DriftingParticles"
@@ -294,6 +307,21 @@ func build_layers() -> void:
 			fg_layer.add_child(ProceduralArt.build_blurred_silhouette(top_pts, Color(fg_col.r, fg_col.g, fg_col.b, 0.45), 18.0))
 
 
+func _build_landmarks() -> void:
+	var landscape: CanvasLayer = CanvasLayer.new()
+	landscape.name = "RegionalLandmarks"
+	landscape.layer = -19
+	add_child(landscape)
+	_landmarks = ColorRect.new()
+	_landmarks.visible = false
+	_landmarks.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_landmark_material = ShaderMaterial.new()
+	_landmark_material.shader = LANDMARKS_SHADER
+	_landmarks.material = _landmark_material
+	landscape.add_child(_landmarks)
+	_landmarks.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+
 func _on_motes_draw() -> void:
 	if _motes_canvas == null:
 		return
@@ -309,6 +337,7 @@ func _on_motes_draw() -> void:
 
 func _apply_quality(preset: int) -> void:
 	_quality = preset
+	_landmark_material.set_shader_parameter("detail", 0.0 if preset == 0 else 1.0)
 	_motes_canvas.visible = preset > 0
 	var show_shader_fx: bool = preset >= 1
 	for fx in _shader_fx_nodes:

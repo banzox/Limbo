@@ -4,6 +4,7 @@ extends Area2D
 ## Climbable silhouette ladder with bottom-center origin extending upward by ladder_height.
 
 @export var ladder_height: float = 220.0
+@export var top_exit_offset: float = 0.0
 @export var ladder_width: float = 34.0
 @export var rung_spacing: float = 22.0
 @export var surface_type: SurfaceTag.SurfaceType = SurfaceTag.SurfaceType.WOOD

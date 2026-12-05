@@ -1,6 +1,6 @@
 # Umbra: Toward the Light
 
-Umbra is an original atmospheric 2D puzzle-platformer. Begin or continue your journey from the title screen. Cross the eight areas of the existing room, evade the stalkers, and restore the beacon. Three optional embers can be recovered along the route. Lanterns save your position and the embers remain recovered after death or when you return to the title.
+Umbra is an original atmospheric 2D puzzle-platformer. Begin or continue your journey from the title screen. Cross the eight areas of the existing room, evade the stalkers, and restore the beacon. Three optional embers can be recovered along the route. Four lanterns save your position. Embers remain recovered after death or when you return to the title. The viaduct, grotto and sanctuary each have their own scenery.
 
 ## Run
 
@@ -27,6 +27,7 @@ godot --headless --editor --import
 godot --headless --script res://tests/verify_phase1.gd
 godot --headless --script res://tests/verify_phase2.gd
 godot --headless --script res://tests/verify_journey.gd
+godot --headless --script res://tests/verify_continuous_route.gd
 ```
 
-The suites cover the rig, movement, touch, audiovisual effects, graphics profiles, and the journey from title to beacon. To capture real GL Compatibility frames, run `godot --script res://tests/verify_journey.gd -- --capture` on a desktop display. The captures are saved in the project's user data directory.
+The suites cover the rig, movement, touch, audiovisual effects, graphics profiles, and the journey from title to beacon. The continuous route test uses movement actions throughout the room without teleporting or respawning. To capture real GL Compatibility frames, run `godot --script res://tests/verify_journey.gd -- --capture` on a desktop display. The captures are saved in the project's user data directory.

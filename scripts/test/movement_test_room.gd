@@ -34,6 +34,7 @@ const EMBERS: Dictionary = {
 	"basin": Vector2(3796.0, 553.0),
 }
 
+var _checkpoints: Array[Checkpoint] = []
 var _menu: JourneyMenu
 var _ambient: CanvasModulate
 var _stalkers: Array[HollowStalker] = []
@@ -98,7 +99,7 @@ func _restore_journey() -> void:
 	if not GameManager.resume_journey:
 		return
 	var saved: Dictionary = SaveManager.get_checkpoint(GameManager.JOURNEY_ID)
-	for marker: Checkpoint in [checkpoint_1, checkpoint_2]:
+	for marker: Checkpoint in _checkpoints:
 		if marker.checkpoint_id == String(saved.get("id", "")):
 			marker.activate(true)
 			boy.respawn_at(marker.global_position)
@@ -360,17 +361,21 @@ func _build_world_geometry() -> void:
 		Vector2(3335.0, 440.0),
 		Vector2(3440.0, 440.0),
 		Vector2(3510.0, 610.0),
-		Vector2(3900.0, 610.0),
+		Vector2(3805.0, 610.0),
 		Vector2(4025.0, 400.0),
 		Vector2(4040.0, 400.0),
 		Vector2(4040.0, 780.0),
 		Vector2(3260.0, 780.0),
 	]), SurfaceTag.SurfaceType.STONE)
 
-	# Underwater stone arch barrier forcing a dive under y = 495 (passage height = 115px)
-	_add_solid_poly(geo_root, "Zone7_UnderwaterArch", PackedVector2Array([
-		Vector2(3650.0, 325.0), Vector2(3735.0, 325.0), Vector2(3735.0, 495.0), Vector2(3650.0, 495.0),
+	# A flooded buttress continues down from the cave ceiling. Its broken tip leaves a swim passage.
+	var buttress: StaticBody2D = _add_solid_poly(geo_root, "Zone7_UnderwaterArch", PackedVector2Array([
+		Vector2(3628.0, 96.0), Vector2(3750.0, 98.0), Vector2(3756.0, 201.0),
+		Vector2(3743.0, 288.0), Vector2(3735.0, 384.0), Vector2(3735.0, 473.0),
+		Vector2(3722.0, 493.0), Vector2(3670.0, 495.0), Vector2(3652.0, 473.0),
+		Vector2(3650.0, 375.0), Vector2(3657.0, 298.0), Vector2(3642.0, 203.0),
 	]), SurfaceTag.SurfaceType.STONE)
+	_add_buttress_facets(buttress)
 
 	# Zone 8: Final plaza, spikes, distant beacon monolith, and right boundary wall (x = 4040 .. 4680)
 	_add_solid_poly(geo_root, "Zone8_Plaza", PackedVector2Array([
@@ -379,6 +384,27 @@ func _build_world_geometry() -> void:
 	_add_solid_poly(geo_root, "RightBoundary", PackedVector2Array([
 		Vector2(4600.0, 0.0), Vector2(4680.0, 0.0), Vector2(4680.0, 780.0), Vector2(4600.0, 780.0),
 	]), SurfaceTag.SurfaceType.STONE)
+
+
+func _add_buttress_facets(parent: Node2D) -> void:
+	var bevel: Polygon2D = Polygon2D.new()
+	bevel.color = Color("#182831")
+	bevel.polygon = PackedVector2Array([
+		Vector2(3663.0, 128.0), Vector2(3693.0, 201.0), Vector2(3683.0, 302.0),
+		Vector2(3671.0, 392.0), Vector2(3678.0, 477.0), Vector2(3665.0, 461.0),
+		Vector2(3661.0, 375.0), Vector2(3669.0, 298.0), Vector2(3656.0, 203.0),
+	])
+	parent.add_child(bevel)
+	var vein: Line2D = Line2D.new()
+	vein.width = 1.7
+	vein.antialiased = true
+	vein.default_color = Color(0.32, 0.62, 0.65, 0.46)
+	vein.points = PackedVector2Array([
+		Vector2(3712.0, 226.0), Vector2(3703.0, 271.0), Vector2(3694.0, 292.0),
+		Vector2(3700.0, 326.0), Vector2(3686.0, 395.0), Vector2(3694.0, 434.0),
+		Vector2(3682.0, 466.0),
+	])
+	parent.add_child(vein)
 
 
 func _build_environment_props() -> void:
@@ -497,6 +523,7 @@ func _build_mechanics() -> void:
 	climb_ladder = LADDER_SCENE.instantiate() as ClimbableLadder
 	climb_ladder.name = "Zone5_ViaductLadder"
 	climb_ladder.ladder_height = 220.0
+	climb_ladder.top_exit_offset = 35.0
 	climb_ladder.position = Vector2(2364.0, 400.0)
 	mech_root.add_child(climb_ladder)
 
@@ -504,14 +531,11 @@ func _build_mechanics() -> void:
 	var escape_ladder: ClimbableLadder = LADDER_SCENE.instantiate() as ClimbableLadder
 	escape_ladder.name = "Zone6_EscapeLadder"
 	escape_ladder.ladder_height = 280.0
+	escape_ladder.top_exit_offset = -42.0
 	escape_ladder.position = Vector2(2686.0, 460.0)
 	mech_root.add_child(escape_ladder)
 
-	checkpoint_1 = CHECKPOINT_SCENE.instantiate() as Checkpoint
-	checkpoint_1.name = "Checkpoint_Chasm"
-	checkpoint_1.checkpoint_id = "cp_chasm"
-	checkpoint_1.position = Vector2(2610.0, 180.0)
-	mech_root.add_child(checkpoint_1)
+	checkpoint_1 = _add_checkpoint(mech_root, "Checkpoint_Chasm", "cp_chasm", Vector2(2610.0, 180.0))
 
 	swing_rope = ROPE_SCENE.instantiate() as PhysicsRope
 	swing_rope.name = "Zone6_SwingRope"
@@ -579,11 +603,9 @@ func _build_mechanics() -> void:
 	mech_root.add_child(air_pocket)
 
 	# Zone 8 Checkpoint, SpikeHazard, Distant Beacon POI & CameraZone
-	checkpoint_2 = CHECKPOINT_SCENE.instantiate() as Checkpoint
-	checkpoint_2.name = "Checkpoint_Spikes"
-	checkpoint_2.checkpoint_id = "cp_spikes"
-	checkpoint_2.position = Vector2(4085.0, 400.0)
-	mech_root.add_child(checkpoint_2)
+	checkpoint_2 = _add_checkpoint(mech_root, "Checkpoint_Spikes", "cp_spikes", Vector2(4085.0, 400.0))
+	_add_checkpoint(mech_root, "Checkpoint_Bridge", "cp_bridge", Vector2(1650.0, 400.0))
+	_add_checkpoint(mech_root, "Checkpoint_Bank", "cp_bank", Vector2(3280.0, 410.0))
 
 	spike_trap = SPIKE_SCENE.instantiate() as SpikeHazard
 	spike_trap.name = "Zone8_Spikes"
@@ -597,7 +619,7 @@ func _build_mechanics() -> void:
 	var cam_zone: CameraZone = CameraZone.new()
 	cam_zone.name = "BeaconCameraZone"
 	cam_zone.zone_id = &"beacon_reveal"
-	cam_zone.target_zoom = Vector2(0.86, 0.86)
+	cam_zone.target_zoom = Vector2(0.93, 0.93)
 	cam_zone.offset_override = Vector2(65.0, -35.0)
 	cam_zone.position = Vector2(4450.0, 320.0)
 	var cz_col: CollisionShape2D = CollisionShape2D.new()
@@ -606,6 +628,16 @@ func _build_mechanics() -> void:
 	cz_col.shape = cz_rect
 	cam_zone.add_child(cz_col)
 	mech_root.add_child(cam_zone)
+
+
+func _add_checkpoint(parent: Node2D, marker_name: String, id: String, point: Vector2) -> Checkpoint:
+	var marker: Checkpoint = CHECKPOINT_SCENE.instantiate() as Checkpoint
+	marker.name = marker_name
+	marker.checkpoint_id = id
+	marker.position = point
+	_checkpoints.append(marker)
+	parent.add_child(marker)
+	return marker
 
 
 func _spawn_player_and_camera() -> void:

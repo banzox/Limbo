@@ -357,6 +357,12 @@ func _test_water_wade_swim_dive() -> void:
 	input_mgr.call(&"set_simulated_input", Vector2(0.0, -1.0), {"crouch": false}, true)
 	await _step_physics(90)
 	_assert(_boy.state == Boy.State.SWIM_SURFACE and _boy.oxygen > start_o2 - 0.5, "Surfacing refills oxygen (state=%s o2=%.2f)" % [_boy.get_state_name(), _boy.oxygen])
+
+	var surface_y: float = _boy.global_position.y
+	input_mgr.call(&"set_simulated_input", Vector2.ZERO, {"jump": true}, true)
+	await _step_physics(11)
+	_assert(_boy.state == Boy.State.JUMP and _boy.global_position.y < surface_y - 42.0,
+		"Water jump breaks the surface without re-entering swim")
 	input_mgr.call(&"set_simulated_input", Vector2.ZERO, {}, false)
 
 

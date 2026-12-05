@@ -48,6 +48,8 @@ const LETHAL_FALL_DROP: float = 520.0
 const COYOTE_TIME: float = 0.12
 const JUMP_BUFFER_TIME: float = 0.12
 const MAX_OXYGEN: float = 18.0
+const SWIM_ENTRY_DEPTH: float = 50.0
+const SWIM_ESCAPE_GRACE: float = 0.40
 
 const RAGDOLL_SCENE: PackedScene = preload("res://scenes/player/boy_ragdoll.tscn")
 
@@ -63,6 +65,7 @@ var _ledge_cooldown: float = 0.0
 var _rope_cooldown: float = 0.0
 var _ladder_cooldown: float = 0.0
 var _bubble_timer: float = 0.0
+var _swim_escape_timer: float = 0.0
 
 var _is_crouching_shape: bool = false
 var _fall_peak_y: float = 0.0
@@ -248,6 +251,7 @@ func respawn_at(pos: Vector2) -> void:
 	_was_grounded = false
 	_land_timer = 0.0
 	_bubble_timer = 0.0
+	_swim_escape_timer = 0.0
 	_push_effort = 0.0
 
 	_set_crouch_collider(false)
@@ -264,6 +268,7 @@ func _tick_timers(delta: float) -> void:
 	_ledge_cooldown = maxf(0.0, _ledge_cooldown - delta)
 	_rope_cooldown = maxf(0.0, _rope_cooldown - delta)
 	_ladder_cooldown = maxf(0.0, _ladder_cooldown - delta)
+	_swim_escape_timer = maxf(0.0, _swim_escape_timer - delta)
 
 
 func _process_grounded_or_air(delta: float, input_vec: Vector2, jump_just_released: bool, grab_pressed: bool, crouch_pressed: bool) -> void:
@@ -275,9 +280,10 @@ func _process_grounded_or_air(delta: float, input_vec: Vector2, jump_just_releas
 		_fall_peak_y = minf(_fall_peak_y, global_position.y)
 
 	# Check water entry (deep water transitions directly into swim; shallow stays WADE when grounded).
-	if _active_water != null:
+	if _active_water != null and _swim_escape_timer <= 0.0:
 		var submersion: float = _active_water.get_submersion_depth(global_position)
-		if submersion >= 38.0:
+		var entry_depth: float = SWIM_ENTRY_DEPTH if grounded else 38.0
+		if submersion >= entry_depth:
 			_enter_swim_surface()
 			return
 
@@ -468,17 +474,22 @@ func _process_ledge_hang(input_vec: Vector2, jump_just_pressed: bool, crouch_pre
 	global_position = _ledge_corner + Vector2(-facing_dir * 11.0, 50.0)
 
 	if jump_just_pressed or input_vec.y < -0.45 or input_vec.x * facing_dir > 0.45:
-		_ledge_climb_timer = 0.0
-		_ledge_climb_start = global_position
-		_ledge_climb_end = _ledge_corner + Vector2(facing_dir * 14.0, -1.0)
-		_set_state(State.LEDGE_CLIMB)
-		var am: Node = get_node_or_null("/root/AudioManager")
-		if am != null:
-			am.call(&"play_sfx", &"grab", 0.06, -4.0)
+		_begin_mantle(_ledge_corner + Vector2(facing_dir * 14.0, -1.0))
 	elif crouch_pressed or input_vec.y > 0.55 or input_vec.x * facing_dir < -0.5:
 		_ledge_cooldown = 0.30
 		_fall_peak_y = global_position.y
 		_set_state(State.FALL)
+
+
+func _begin_mantle(landing: Vector2) -> void:
+	_ledge_climb_timer = 0.0
+	_ledge_climb_start = global_position
+	_ledge_climb_end = landing
+	velocity = Vector2.ZERO
+	_set_state(State.LEDGE_CLIMB)
+	var am: Node = get_node_or_null("/root/AudioManager")
+	if am != null:
+		am.call(&"play_sfx", &"grab", 0.06, -4.0)
 
 
 func _process_ledge_climb(delta: float) -> void:
@@ -541,11 +552,17 @@ func _process_ladder_climb(delta: float, input_vec: Vector2, jump_just_pressed: 
 		return
 
 	if global_position.y <= top_y + 2.0 and input_vec.y < -0.1:
-		global_position.y = top_y - 1.0
-		velocity = Vector2.ZERO
-		_ladder_cooldown = 0.25
+		var exit_offset: float = _active_ladder.top_exit_offset
+		_ladder_cooldown = 0.32
 		_active_ladder = null
-		_set_state(State.IDLE)
+		if not is_zero_approx(exit_offset):
+			facing_dir = signf(exit_offset)
+			_ledge_corner = Vector2(global_position.x + exit_offset * 0.55, top_y)
+			_begin_mantle(Vector2(global_position.x + exit_offset, top_y - 2.0))
+		else:
+			global_position.y = top_y - 1.0
+			velocity = Vector2.ZERO
+			_set_state(State.IDLE)
 		return
 
 	if global_position.y >= bottom_y and input_vec.y > 0.1:
@@ -696,7 +713,10 @@ func _process_swim_surface(delta: float, input_vec: Vector2, jump_just_pressed: 
 
 	var surf_y: float = _active_water.get_surface_y_at(global_position.x)
 	var submersion: float = global_position.y - surf_y
-	if submersion <= 28.0 and is_on_floor() and input_vec.y >= -0.2:
+	var input_manager: Node = get_node_or_null("/root/InputManager")
+	var wants_dive: bool = input_manager != null and bool(input_manager.call(&"is_dive_pressed"))
+	if submersion < SWIM_ENTRY_DEPTH and is_on_floor() and not wants_dive and not jump_just_pressed:
+		_swim_escape_timer = 0.16
 		_set_state(State.WADE)
 		return
 
@@ -714,6 +734,7 @@ func _process_swim_surface(delta: float, input_vec: Vector2, jump_just_pressed: 
 	oxygen_changed.emit(oxygen / MAX_OXYGEN)
 
 	if jump_just_pressed:
+		_swim_escape_timer = SWIM_ESCAPE_GRACE
 		velocity.y = -440.0
 		_active_water.splash_at(global_position.x, -125.0)
 		var am: Node = get_node_or_null("/root/AudioManager")
@@ -722,8 +743,7 @@ func _process_swim_surface(delta: float, input_vec: Vector2, jump_just_pressed: 
 		_set_state(State.JUMP)
 		return
 
-	var im: Node = get_node_or_null("/root/InputManager")
-	if im != null and bool(im.call(&"is_dive_pressed")):
+	if wants_dive:
 		velocity.y = 175.0
 		_set_state(State.SWIM_DIVE)
 		return
