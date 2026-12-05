@@ -18,25 +18,23 @@ func _ready() -> void:
 
 
 func _on_body_entered(body: Node2D) -> void:
-	if not body.is_in_group(&"player"):
-		return
-	var am: Node = get_node_or_null("/root/AudioManager")
-	if am != null:
-		am.call(&"set_reverb_preset", reverb_preset)
+	if body.is_in_group(&"player"):
+		_update_reverb(body, null)
 
 
 func _on_body_exited(body: Node2D) -> void:
-	if not body.is_in_group(&"player"):
-		return
+	if body.is_in_group(&"player"):
+		_update_reverb(body, self)
+
+
+func _update_reverb(body: Node2D, exited: ReverbZone) -> void:
 	var best_preset: int = 0
 	var best_prio: int = -1
-	for z in get_tree().get_nodes_in_group(&"reverb_zones"):
-		var rz: ReverbZone = z as ReverbZone
-		if rz == null or rz == self or not is_instance_valid(rz):
-			continue
-		if rz.overlaps_body(body) and rz.zone_priority >= best_prio:
-			best_prio = rz.zone_priority
-			best_preset = rz.reverb_preset
+	for zone: Node in get_tree().get_nodes_in_group(&"reverb_zones"):
+		var reverb: ReverbZone = zone as ReverbZone
+		if reverb != exited and reverb.overlaps_body(body) and reverb.zone_priority > best_prio:
+			best_prio = reverb.zone_priority
+			best_preset = reverb.reverb_preset
 	var am: Node = get_node_or_null("/root/AudioManager")
 	if am != null:
 		am.call(&"set_reverb_preset", best_preset)

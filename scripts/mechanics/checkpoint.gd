@@ -71,8 +71,14 @@ func activate(silent: bool = false) -> void:
 
 
 func _on_body_entered(body: Node2D) -> void:
-	if not activated and body.is_in_group(&"player"):
+	if not body is Boy or (body as Boy).state == Boy.State.DEAD:
+		return
+	if not activated:
 		activate(false)
+	else:
+		var gm: Node = get_node_or_null("/root/GameManager")
+		if gm != null and String(gm.get(&"active_checkpoint_id")) != checkpoint_id:
+			gm.call(&"set_checkpoint", global_position, checkpoint_id)
 
 
 func _build_visuals() -> void:

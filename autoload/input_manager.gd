@@ -59,8 +59,22 @@ func _physics_process(_delta: float) -> void:
 	_sim_just_released.clear()
 
 
+func set_input_blocked(blocked: bool) -> void:
+	input_blocked = blocked
+	move_vector = Vector2.ZERO
+	if touch_controls != null:
+		touch_controls.call(&"cancel_touches")
+	_touch_axis = Vector2.ZERO
+	_touch_held.clear()
+	_touch_just_pressed.clear()
+	_touch_just_released.clear()
+	_apply_touch_visibility()
+
+
 func set_touch_enabled(enabled: bool) -> void:
 	touch_enabled = enabled
+	if not enabled and touch_controls != null:
+		touch_controls.call(&"cancel_touches")
 	_apply_touch_visibility()
 	touch_visibility_changed.emit(touch_enabled)
 
@@ -208,7 +222,7 @@ func _spawn_virtual_controls() -> void:
 
 func _apply_touch_visibility() -> void:
 	if touch_controls != null:
-		touch_controls.visible = touch_enabled
+		touch_controls.visible = touch_enabled and not input_blocked
 
 
 func _ensure_input_actions() -> void:

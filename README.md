@@ -1,16 +1,14 @@
 # Umbra: Toward the Light
 
-Umbra is an original atmospheric 2D puzzle-platformer. This build contains the phase 1 and 2 mechanics and atmosphere test room. It opens directly in the room, with visual cues and no tutorial text.
+Umbra is an original atmospheric 2D puzzle-platformer. Begin or continue your journey from the title screen. Cross the eight areas of the existing room, evade the stalkers, and restore the beacon. Three optional embers can be recovered along the route. Lanterns save your position and the embers remain recovered after death or when you return to the title.
 
 ## Run
 
-Import `project.godot` in Godot **4.4**, then press **Play**. The project uses GL Compatibility and targets 60 FPS. Select **Low**, **Med**, or **High** at the top right to change graphics quality. The selected preset is saved locally.
+Import `project.godot` in Godot **4.4**, then press **Play**. Umbra uses GL Compatibility, targets 60 FPS, and includes Low, Medium, and High graphics profiles. Settings on the title and pause screens also control frame rate, audio, camera shake, and vibration.
 
-- **Touch** — drag the floating stick on the left. Use the three action buttons on the right to jump, grab, and crouch or dive.
-- **Keyboard** — A/D or arrows to move, W/S to climb, Space to jump, Shift/E/F to grab, C or Ctrl to crouch or dive, and R to respawn. F1 toggles telemetry in debug builds and F2 toggles the touch overlay.
-- **Gamepad** — left stick or D-pad to move, A to jump, X or RT to grab, and B to crouch or dive.
-
-The eight test areas cover terrain traversal, the crawl tunnel, ledges, the push/pull crate, the ladder, the rope crossing, the submerged basin, and the spike approach to the beacon. On death, the articulated silhouette briefly ragdolls and the boy automatically returns to the last activated checkpoint.
+- **Touch** — drag the floating stick on the left. The right-side buttons jump, grab, and crouch or dive. Tap the pause icon to open settings or return to the title.
+- **Keyboard** — A/D or arrows to move, W/S to climb, Space to jump, Shift/E/F to grab, C or Ctrl to crouch or dive, Esc to pause, and R to respawn. F1 toggles telemetry in debug builds and F2 toggles the touch overlay.
+- **Gamepad** — left stick or D-pad to move, A to jump, X or RT to grab, B to crouch or dive, and Start to pause.
 
 ## Android
 
@@ -28,6 +26,7 @@ Run from the project root using Godot 4.4.
 godot --headless --editor --import
 godot --headless --script res://tests/verify_phase1.gd
 godot --headless --script res://tests/verify_phase2.gd
+godot --headless --script res://tests/verify_journey.gd
 ```
 
-The first suite covers movement, rig and foot IK, checkpoints, touch input, and the camera. The second covers the audio, shaders, quality presets, and lighting budget. To render actual GL Compatibility frames on a desktop display, run `godot --fixed-fps 60 --script res://tests/capture_phase1_screenshots.gd`. Captures go to the project's user data directory under `verification_screenshots`.
+The suites cover the rig, movement, touch, audiovisual effects, graphics profiles, and the journey from title to beacon. To capture real GL Compatibility frames, run `godot --script res://tests/verify_journey.gd -- --capture` on a desktop display. The captures are saved in the project's user data directory.

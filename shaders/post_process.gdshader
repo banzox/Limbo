@@ -6,6 +6,7 @@ uniform float vignette_strength : hint_range(0.0, 1.2) = 0.48;
 uniform float grain_strength : hint_range(0.0, 0.12) = 0.028;
 uniform float chromatic_strength : hint_range(0.0, 0.008) = 0.0014;
 uniform float bloom_strength : hint_range(0.0, 1.2) = 0.28;
+uniform float underwater : hint_range(0.0, 1.0) = 0.0;
 uniform float bloom_threshold : hint_range(0.3, 0.95) = 0.62;
 uniform vec4 accent_tint : source_color = vec4(1.0, 0.93, 0.85, 1.0);
 
@@ -17,6 +18,7 @@ float hash12(vec2 p) {
 
 void fragment() {
 	vec2 uv = SCREEN_UV;
+	uv.x += sin(uv.y * 26.0 + TIME * 2.7) * 0.0017 * underwater;
 	vec2 centered = uv - vec2(0.5);
 	float dist = length(centered);
 
@@ -44,7 +46,8 @@ void fragment() {
 		col += blur_col * mask * bloom_strength;
 	}
 
-	col *= accent_tint.rgb;
+	col *= mix(accent_tint.rgb, vec3(0.64, 0.96, 1.11), underwater * 0.72);
+	col += vec3(0.008, 0.033, 0.042) * underwater;
 
 	// Film grain
 	if (grain_strength > 0.0005) {

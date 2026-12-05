@@ -1,3 +1,4 @@
+class_name ScreenTransition
 extends CanvasLayer
 
 ## Full-screen smooth fade and damage flash layer for transitions and respawns.
@@ -15,26 +16,16 @@ func _ready() -> void:
 		_flash_rect.color = Color(0.85, 0.90, 1.0, 0.0)
 
 
-func fade_out(duration: float = 0.35) -> void:
-	if _fade_rect == null:
-		return
+func play_respawn(hold: float, fade: float, reset: Callable, complete: Callable) -> void:
 	if _active_tween != null and _active_tween.is_valid():
 		_active_tween.kill()
-	_active_tween = create_tween()
-	_active_tween.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	_active_tween.tween_property(_fade_rect, "color:a", 1.0, maxf(0.02, duration))
-	await _active_tween.finished
-
-
-func fade_in(duration: float = 0.40) -> void:
-	if _fade_rect == null:
-		return
-	if _active_tween != null and _active_tween.is_valid():
-		_active_tween.kill()
-	_active_tween = create_tween()
-	_active_tween.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
-	_active_tween.tween_property(_fade_rect, "color:a", 0.0, maxf(0.02, duration))
-	await _active_tween.finished
+	_fade_rect.color.a = 0.0
+	_active_tween = create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	_active_tween.tween_interval(hold)
+	_active_tween.tween_property(_fade_rect, "color:a", 1.0, fade)
+	_active_tween.tween_callback(reset)
+	_active_tween.tween_property(_fade_rect, "color:a", 0.0, fade)
+	_active_tween.finished.connect(complete, CONNECT_ONE_SHOT)
 
 
 func flash_damage(tint: Color = Color(0.95, 0.95, 1.0, 0.25), duration: float = 0.22) -> void:

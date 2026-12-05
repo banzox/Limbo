@@ -434,7 +434,7 @@ func _test_touch_controls_and_camera() -> void:
 	input_mgr.call(&"set_touch_enabled", false)
 
 	# Verify CameraZone triggers near distant beacon (x = 4450)
-	await _teleport_boy(Vector2(4440.0, 399.0))
+	await _teleport_boy(Vector2(4575.0, 399.0))
 	await _step_physics(35)
 	_assert(cam.zoom.x < 1.0, "Beacon CameraZone smoothly zooms camera out (zoom=%.3f)" % cam.zoom.x)
 
@@ -473,6 +473,7 @@ func _assert(cond: bool, msg: String) -> void:
 func _finish() -> void:
 	print("=== PHASE 1 VERIFICATION SUMMARY ===")
 	root.get_node("AudioManager").call(&"stop_level_ambience")
+	root.get_node("AudioManager").call(&"stop_sfx")
 	unload_current_scene()
 	ProceduralArt.clear_caches()
 	await create_timer(0.12).timeout

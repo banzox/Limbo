@@ -192,6 +192,7 @@ func _assert(cond: bool, label: String) -> void:
 func _finish() -> void:
 	print("=== PHASE 2 VERIFICATION SUMMARY ===")
 	root.get_node("AudioManager").call(&"stop_level_ambience")
+	root.get_node("AudioManager").call(&"stop_sfx")
 	unload_current_scene()
 	ProceduralArt.clear_caches()
 	await create_timer(0.12).timeout

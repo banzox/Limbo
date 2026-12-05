@@ -27,9 +27,12 @@ signal camera_zone_entered(zone_data: Dictionary)
 signal camera_zone_exited(zone_id: StringName)
 signal collectible_found(level_id: int, collectible_id: String)
 
+const JOURNEY_ID: int = 1
+const ROOM_SCENE: String = "res://scenes/test/movement_test_room.tscn"
+const TITLE_SCENE: String = "res://scenes/ui/title.tscn"
 const DEATH_HOLD_SECONDS: float = 0.18
 const DEATH_FADE_SECONDS: float = 0.08
-const SCREEN_TRANSITION_SCENE_PATH: String = "res://scenes/ui/screen_transition.tscn"
+const SCREEN_TRANSITION_SCENE: PackedScene = preload("res://scenes/ui/screen_transition.tscn")
 
 var state: GameState = GameState.PLAYING
 var quality_preset: QualityPreset = QualityPreset.MEDIUM
@@ -38,13 +41,17 @@ var active_player: Node2D = null
 var active_camera: Camera2D = null
 var active_checkpoint_pos: Vector2 = Vector2.ZERO
 var active_checkpoint_id: String = ""
-var screen_transition: CanvasLayer = null
+var screen_transition: ScreenTransition
+
+var journey_active: bool = false
+var resume_journey: bool = false
 
 var _respawn_in_progress: bool = false
 
 
 func _ready() -> void:
-	_spawn_screen_transition()
+	screen_transition = SCREEN_TRANSITION_SCENE.instantiate() as ScreenTransition
+	add_child(screen_transition)
 	_apply_settings_from_save()
 	if SaveManager != null and not SaveManager.settings_changed.is_connected(_on_settings_changed):
 		SaveManager.settings_changed.connect(_on_settings_changed)
@@ -70,6 +77,30 @@ func set_quality_preset(preset: QualityPreset) -> void:
 		quality_changed.emit(quality_preset)
 
 
+func open_journey(continue_saved: bool) -> void:
+	journey_active = true
+	resume_journey = continue_saved
+	_switch_scene(ROOM_SCENE)
+
+
+func open_title() -> void:
+	journey_active = false
+	resume_journey = false
+	_switch_scene(TITLE_SCENE)
+
+
+func _switch_scene(path: String) -> void:
+	get_tree().paused = false
+	set_state(GameState.TRANSITION)
+	InputManager.set_input_blocked(true)
+	AudioManager.stop_level_ambience()
+	AudioManager.stop_sfx()
+	AudioManager.set_reverb_preset(AudioManager.ReverbPreset.OPEN_AIR)
+	var error: Error = get_tree().change_scene_to_file(path)
+	if error != OK:
+		push_error("Could not open %s (%s)" % [path, error_string(error)])
+
+
 func register_player(player: Node2D, default_spawn: Vector2) -> void:
 	active_player = player
 	if active_checkpoint_id.is_empty():
@@ -90,7 +121,8 @@ func set_checkpoint(pos: Vector2, checkpoint_id: String, persist: bool = true) -
 
 
 func request_camera_shake(intensity: float, duration: float = 0.25) -> void:
-	camera_shake_requested.emit(intensity, duration)
+	if bool(SaveManager.get_setting("camera_shake", true)):
+		camera_shake_requested.emit(intensity, duration)
 
 
 func notify_camera_zone_entered(zone_data: Dictionary) -> void:
@@ -110,6 +142,10 @@ func on_player_died(cause: StringName, pos: Vector2, auto_respawn: bool = true) 
 		_run_respawn_sequence()
 
 
+func can_pause() -> bool:
+	return state == GameState.PLAYING and not _respawn_in_progress
+
+
 func respawn_immediately() -> void:
 	if _respawn_in_progress or not is_instance_valid(active_player):
 		return
@@ -118,15 +154,11 @@ func respawn_immediately() -> void:
 
 func _run_respawn_sequence() -> void:
 	_respawn_in_progress = true
-	await get_tree().create_timer(DEATH_HOLD_SECONDS).timeout
-	if not is_inside_tree():
-		_respawn_in_progress = false
-		return
-	if screen_transition != null and screen_transition.has_method(&"fade_out"):
-		await screen_transition.call(&"fade_out", DEATH_FADE_SECONDS)
-	_perform_respawn_reset()
-	if screen_transition != null and screen_transition.has_method(&"fade_in"):
-		await screen_transition.call(&"fade_in", DEATH_FADE_SECONDS)
+	screen_transition.play_respawn(DEATH_HOLD_SECONDS, DEATH_FADE_SECONDS,
+		_perform_respawn_reset, _on_respawn_complete)
+
+
+func _on_respawn_complete() -> void:
 	_respawn_in_progress = false
 
 
@@ -141,17 +173,6 @@ func _perform_respawn_reset() -> void:
 		active_camera.call(&"snap_to_target")
 	set_state(GameState.PLAYING)
 	player_respawned.emit(active_checkpoint_pos)
-
-
-func _spawn_screen_transition() -> void:
-	if not ResourceLoader.exists(SCREEN_TRANSITION_SCENE_PATH):
-		return
-	var packed: PackedScene = load(SCREEN_TRANSITION_SCENE_PATH) as PackedScene
-	if packed == null:
-		return
-	screen_transition = packed.instantiate() as CanvasLayer
-	if screen_transition != null:
-		add_child(screen_transition)
 
 
 func _apply_settings_from_save() -> void:

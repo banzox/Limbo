@@ -246,6 +246,9 @@ func respawn_at(pos: Vector2) -> void:
 	_fall_peak_y = pos.y
 	_last_air_vy = 0.0
 	_was_grounded = false
+	_land_timer = 0.0
+	_bubble_timer = 0.0
+	_push_effort = 0.0
 
 	_set_crouch_collider(false)
 	if rig != null:
@@ -319,11 +322,15 @@ func _process_grounded_or_air(delta: float, input_vec: Vector2, jump_just_releas
 		elif mag_x < 0.55:
 			target_speed = signf(input_vec.x) * WALK_SPEED * (mag_x / 0.55)
 		else:
-			target_speed = input_vec.x * MAX_RUN_SPEED
+			var run_blend: float = inverse_lerp(0.55, 1.0, mag_x)
+			target_speed = signf(input_vec.x) * lerpf(WALK_SPEED, MAX_RUN_SPEED, run_blend)
 		if not _is_crouching_shape or absf(input_vec.x) > 0.15:
 			facing_dir = signf(input_vec.x)
 
-	var accel: float = (GROUND_ACCEL if absf(target_speed) > 1.0 else GROUND_DECEL) if grounded else (AIR_ACCEL if absf(target_speed) > 1.0 else AIR_DECEL)
+	var braking: bool = absf(target_speed) <= 1.0 or target_speed * velocity.x < 0.0
+	var accel: float = AIR_DECEL if absf(target_speed) <= 1.0 else AIR_ACCEL
+	if grounded:
+		accel = GROUND_DECEL if braking else GROUND_ACCEL
 	velocity.x = move_toward(velocity.x, target_speed, accel * delta)
 
 	# Jump (with coyote time and jump buffer; blocked if ceiling prevents standing or while deeply crouching unless sliding)

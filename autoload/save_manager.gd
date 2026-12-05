@@ -12,6 +12,7 @@ const DEFAULT_DATA: Dictionary = {
 		"quality": 1,
 		"target_fps": 60,
 		"vibration": true,
+		"camera_shake": true,
 		"volumes": {
 			"master": 0.9,
 			"ambience": 0.85,
@@ -68,12 +69,15 @@ func load_data() -> void:
 
 
 func save_data() -> bool:
-	var file: FileAccess = FileAccess.open(_save_path, FileAccess.WRITE)
+	var temporary_path: String = _save_path + ".tmp"
+	var file: FileAccess = FileAccess.open(temporary_path, FileAccess.WRITE)
 	if file == null:
 		return false
-	file.store_string(JSON.stringify(data, "\t"))
+	var written: bool = file.store_string(JSON.stringify(data, "\t"))
 	file.close()
-	return true
+	if not written:
+		return false
+	return DirAccess.rename_absolute(temporary_path, _save_path) == OK
 
 
 func get_setting(key: String, default_value: Variant = null) -> Variant:
@@ -152,14 +156,27 @@ func mark_collectible(level_id: int, item_id: String) -> void:
 	save_data()
 
 
-func mark_level_completed(level_id: int) -> void:
+func get_collectibles(level_id: int) -> Array:
+	var progress: Dictionary = data["progress"]
+	var collectibles: Dictionary = progress["collectibles"]
+	var items: Variant = collectibles.get(str(level_id), [])
+	return items.duplicate() if items is Array else []
+
+
+func is_level_completed(level_id: int) -> bool:
+	var progress: Dictionary = data["progress"]
+	var completed: Array = progress["completed_levels"]
+	return completed.has(level_id)
+
+
+func mark_level_completed(level_id: int, unlock_next: bool = true) -> void:
 	var progress: Dictionary = data.get("progress", {}) as Dictionary
 	var completed: Array = (progress.get("completed_levels", []) as Array).duplicate()
 	if not completed.has(level_id):
 		completed.append(level_id)
 	progress["completed_levels"] = completed
 	var next_level: int = mini(6, level_id + 1)
-	if int(progress.get("unlocked_level", 1)) < next_level:
+	if unlock_next and int(progress.get("unlocked_level", 1)) < next_level:
 		progress["unlocked_level"] = next_level
 	save_data()
 
@@ -171,7 +188,11 @@ func reset_progress() -> void:
 
 func _deep_merge(target: Dictionary, source: Dictionary) -> void:
 	for k in source.keys():
-		if target.has(k) and typeof(target[k]) == TYPE_DICTIONARY and typeof(source[k]) == TYPE_DICTIONARY:
-			_deep_merge(target[k] as Dictionary, source[k] as Dictionary)
+		if target.has(k) and target[k] is Dictionary:
+			if source[k] is Dictionary:
+				_deep_merge(target[k] as Dictionary, source[k] as Dictionary)
+		elif target.has(k) and target[k] is Array:
+			if source[k] is Array:
+				target[k] = source[k]
 		else:
 			target[k] = source[k]

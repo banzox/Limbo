@@ -78,13 +78,23 @@ func reset_layout() -> void:
 	_queue_redraw()
 
 
+func cancel_touches() -> void:
+	_release_all_inputs()
+	_queue_redraw()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		cancel_touches()
+
+
 func _input(event: InputEvent) -> void:
 	if not visible or _canvas == null:
 		return
 
 	if event is InputEventScreenTouch:
 		var touch: InputEventScreenTouch = event as InputEventScreenTouch
-		_handle_pointer(touch.index, touch.position, touch.pressed, false)
+		_handle_pointer(touch.index, touch.position, touch.pressed and not touch.canceled, false)
 	elif event is InputEventScreenDrag:
 		var drag: InputEventScreenDrag = event as InputEventScreenDrag
 		_handle_pointer(drag.index, drag.position, true, true)

@@ -1,0 +1,330 @@
+class_name JourneyMenu
+extends CanvasLayer
+
+enum Page { HOME, PAUSE, SETTINGS, RESTART, COMPLETE }
+
+const TITLE_FONT: Font = preload("res://assets/fonts/DejaVuSerif.ttf")
+const LANDSCAPE: Shader = preload("res://shaders/title_landscape.gdshader")
+const INK: Color = Color("#e1dfd1")
+const GOLD: Color = Color("#d7bc85")
+
+@export var title_screen: bool = false
+
+var page: Page = Page.HOME
+var _root: Control
+var _pause_button: Button
+var _primary: Button
+var _ember_count: int = 0
+var _ember_total: int = 0
+var _theme: Theme
+
+
+func _ready() -> void:
+	layer = 30
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	_theme = _make_theme()
+	if title_screen:
+		GameManager.set_state(GameManager.GameState.MENU)
+		InputManager.set_input_blocked(true)
+		AudioManager.start_level_ambience("title")
+		AudioManager.set_tension(0.0)
+		AudioManager.set_emotional_swell(0.55)
+		_show_page(Page.HOME)
+	else:
+		_pause_button = _make_button("Ⅱ", pause_game)
+		_pause_button.name = "Pause"
+		_pause_button.tooltip_text = "Pause"
+		_pause_button.custom_minimum_size = Vector2(64.0, 56.0)
+		_pause_button.focus_mode = Control.FOCUS_NONE
+		_pause_button.theme = _theme
+		add_child(_pause_button)
+		_pause_button.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+		_pause_button.offset_left = -90.0
+		_pause_button.offset_right = -26.0
+		_pause_button.offset_top = 24.0
+		_pause_button.offset_bottom = 80.0
+		GameManager.state_changed.connect(_on_state_changed)
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_PAUSED and is_instance_valid(_pause_button):
+		pause_game()
+
+
+func _input(event: InputEvent) -> void:
+	if not event.is_action_pressed(&"pause") or event.is_echo():
+		return
+	if page == Page.SETTINGS or page == Page.RESTART:
+		_show_page(Page.HOME if title_screen else Page.PAUSE)
+	elif page == Page.PAUSE and is_instance_valid(_root):
+		resume_game()
+	elif not title_screen and GameManager.state == GameManager.GameState.PLAYING:
+		pause_game()
+	else:
+		return
+	get_viewport().set_input_as_handled()
+
+
+func pause_game() -> void:
+	if not GameManager.can_pause():
+		return
+	InputManager.set_input_blocked(true)
+	GameManager.set_state(GameManager.GameState.PAUSED)
+	get_tree().paused = true
+	_show_page(Page.PAUSE)
+
+
+func resume_game() -> void:
+	if GameManager.state != GameManager.GameState.PAUSED:
+		return
+	_remove_page()
+	InputManager.set_input_blocked(false)
+	get_tree().paused = false
+	GameManager.set_state(GameManager.GameState.PLAYING)
+
+
+func show_completion(embers: int, total: int) -> void:
+	_ember_count = embers
+	_ember_total = total
+	InputManager.set_input_blocked(true)
+	GameManager.set_state(GameManager.GameState.CUTSCENE)
+	get_tree().paused = true
+	_show_page(Page.COMPLETE)
+
+
+func _show_page(next_page: Page) -> void:
+	_remove_page()
+	page = next_page
+	_primary = null
+	_root = Control.new()
+	_root.name = "MenuPage"
+	_root.theme = _theme
+	add_child(_root)
+	_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+	var shade: ColorRect = ColorRect.new()
+	shade.color = Color(0.017, 0.027, 0.031, 0.78)
+	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if title_screen:
+		var landscape: ShaderMaterial = ShaderMaterial.new()
+		landscape.shader = LANDSCAPE
+		shade.material = landscape
+	_root.add_child(shade)
+	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+	if next_page == Page.HOME:
+		_build_home()
+	else:
+		_build_dialog(next_page)
+	if _primary != null and not DisplayServer.is_touchscreen_available():
+		_primary.grab_focus()
+
+
+func _build_home() -> void:
+	var content: VBoxContainer = VBoxContainer.new()
+	content.custom_minimum_size.x = 346.0
+	content.add_theme_constant_override(&"separation", 14)
+	_root.add_child(content)
+	content.anchor_top = 0.5
+	content.anchor_bottom = 0.5
+	content.offset_top = -208.0
+	content.offset_left = 90.0
+	content.offset_right = 450.0
+
+	content.add_child(_make_label("UMBRA", 95, INK, TITLE_FONT))
+	content.add_child(_make_label("T O W A R D   T H E   L I G H T", 18, GOLD))
+	var line: ColorRect = ColorRect.new()
+	line.color = Color(0.73, 0.62, 0.44, 0.55)
+	line.custom_minimum_size = Vector2(0.0, 1.0)
+	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	content.add_child(line)
+	var space: Control = Control.new()
+	space.custom_minimum_size.y = 11.0
+	space.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	content.add_child(space)
+
+	var has_checkpoint: bool = not SaveManager.get_checkpoint(GameManager.JOURNEY_ID).is_empty()
+	var has_embers: bool = not SaveManager.get_collectibles(GameManager.JOURNEY_ID).is_empty()
+	var has_progress: bool = has_checkpoint or has_embers
+	var finished: bool = SaveManager.is_level_completed(GameManager.JOURNEY_ID)
+	if has_progress and not finished:
+		_add_action(content, "Continue", func() -> void: GameManager.open_journey(true))
+	if has_progress or finished:
+		_add_action(content, "New Journey", _show_page.bind(Page.RESTART))
+	else:
+		_add_action(content, "Begin Journey", func() -> void: GameManager.open_journey(false))
+	_add_action(content, "Settings", _show_page.bind(Page.SETTINGS))
+
+
+func _build_dialog(next_page: Page) -> void:
+	var center: CenterContainer = CenterContainer.new()
+	_root.add_child(center)
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+	var panel: PanelContainer = PanelContainer.new()
+	panel.custom_minimum_size.x = 620.0 if next_page == Page.SETTINGS else 392.0
+	center.add_child(panel)
+
+	var content: VBoxContainer = VBoxContainer.new()
+	content.add_theme_constant_override(&"separation", 14)
+	panel.add_child(content)
+	match next_page:
+		Page.PAUSE:
+			content.add_child(_make_label("Paused", 44, INK, TITLE_FONT))
+			_add_action(content, "Resume", resume_game)
+			_add_action(content, "Settings", _show_page.bind(Page.SETTINGS))
+			_add_action(content, "Return to Title", GameManager.open_title)
+		Page.SETTINGS:
+			content.add_child(_make_label("Settings", 44, INK, TITLE_FONT))
+			_build_settings(content)
+			_add_action(content, "Back", _show_page.bind(Page.HOME if title_screen else Page.PAUSE))
+		Page.RESTART:
+			content.add_child(_make_label("New Journey", 42, INK, TITLE_FONT))
+			content.add_child(_make_label("Replace your saved journey?", 22, GOLD))
+			_add_action(content, "Back", _show_page.bind(Page.HOME))
+			_add_action(content, "Start Over", _restart_journey)
+		Page.COMPLETE:
+			content.add_child(_make_label("Beacon Restored", 44, INK, TITLE_FONT))
+			content.add_child(_make_label("Embers recovered   %d / %d" % [_ember_count, _ember_total], 22, GOLD))
+			_add_action(content, "Return to Title", GameManager.open_title)
+
+
+func _build_settings(content: VBoxContainer) -> void:
+	var grid: GridContainer = GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override(&"h_separation", 28)
+	grid.add_theme_constant_override(&"v_separation", 7)
+	content.add_child(grid)
+
+	_add_setting(grid, "Graphics", _make_options(["Low", "Medium", "High"], int(GameManager.quality_preset),
+		func(index: int) -> void: GameManager.set_quality_preset(index as GameManager.QualityPreset)))
+	_add_setting(grid, "Frame Rate", _make_options(["30 FPS", "60 FPS"], int(Engine.max_fps != 30),
+		func(index: int) -> void: SaveManager.set_setting("target_fps", 30 if index == 0 else 60)))
+	for bus: String in ["master", "music", "ambience", "sfx"]:
+		var slider: HSlider = HSlider.new()
+		slider.min_value = 0.0
+		slider.max_value = 1.0
+		slider.step = 0.05
+		slider.value = SaveManager.get_volume(bus)
+		slider.value_changed.connect(_on_volume_changed.bind(bus))
+		slider.drag_ended.connect(_on_slider_released)
+		slider.focus_exited.connect(_save_slider_values)
+		var label: String = "Effects" if bus == "sfx" else bus.capitalize()
+		_add_setting(grid, label, slider)
+	_add_setting(grid, "Camera Shake", _make_toggle("camera_shake"))
+	_add_setting(grid, "Vibration", _make_toggle("vibration"))
+
+
+func _add_setting(grid: GridContainer, caption: String, field: Control) -> void:
+	var label: Label = _make_label(caption, 22, INK)
+	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	grid.add_child(label)
+	field.name = caption.replace(" ", "")
+	field.custom_minimum_size = Vector2(236.0, 42.0)
+	field.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	grid.add_child(field)
+	if _primary == null and field is Button:
+		_primary = field as Button
+
+
+func _make_options(options: Array[String], selected: int, callback: Callable) -> OptionButton:
+	var option: OptionButton = OptionButton.new()
+	for value: String in options:
+		option.add_item(value)
+	option.select(selected)
+	option.item_selected.connect(callback)
+	return option
+
+
+func _make_toggle(key: String) -> CheckButton:
+	var check: CheckButton = CheckButton.new()
+	check.button_pressed = bool(SaveManager.get_setting(key, true))
+	check.toggled.connect(func(enabled: bool) -> void: SaveManager.set_setting(key, enabled))
+	return check
+
+
+func _on_volume_changed(value: float, bus: String) -> void:
+	SaveManager.set_volume(bus, value, false)
+
+
+func _on_slider_released(changed: bool) -> void:
+	if changed:
+		_save_slider_values()
+
+
+func _save_slider_values() -> void:
+	SaveManager.save_data()
+
+
+func _restart_journey() -> void:
+	SaveManager.reset_progress()
+	GameManager.open_journey(false)
+
+
+func _remove_page() -> void:
+	if is_instance_valid(_root):
+		if page == Page.SETTINGS:
+			_save_slider_values()
+		remove_child(_root)
+		_root.queue_free()
+		_root = null
+
+
+func _on_state_changed(state: GameManager.GameState) -> void:
+	_pause_button.visible = state == GameManager.GameState.PLAYING
+
+
+func _add_action(parent: VBoxContainer, caption: String, callback: Callable) -> void:
+	var button: Button = _make_button(caption, callback)
+	parent.add_child(button)
+	if _primary == null:
+		_primary = button
+
+
+func _make_button(caption: String, callback: Callable) -> Button:
+	var button: Button = Button.new()
+	button.name = caption.replace(" ", "").validate_node_name()
+	button.text = caption
+	button.custom_minimum_size.y = 54.0
+	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	button.pressed.connect(callback)
+	return button
+
+
+func _make_label(caption: String, size: int, color: Color, font: Font = null) -> Label:
+	var label: Label = Label.new()
+	label.text = caption
+	label.add_theme_font_size_override(&"font_size", size)
+	label.add_theme_color_override(&"font_color", color)
+	if font != null:
+		label.add_theme_font_override(&"font", font)
+	return label
+
+
+func _make_theme() -> Theme:
+	var theme: Theme = Theme.new()
+	theme.default_font_size = 22
+	for type: StringName in [&"Button", &"OptionButton", &"CheckButton"]:
+		theme.set_color(&"font_color", type, INK)
+		theme.set_color(&"font_hover_color", type, Color.WHITE)
+		theme.set_color(&"font_pressed_color", type, GOLD)
+		theme.set_stylebox(&"normal", type, _frame(Color("#172528"), Color("#4b5a55"), 14))
+		theme.set_stylebox(&"hover", type, _frame(Color("#253535"), GOLD, 14))
+		theme.set_stylebox(&"pressed", type, _frame(Color("#253734"), GOLD, 14))
+		theme.set_stylebox(&"focus", type, _frame(Color.TRANSPARENT, GOLD, 14))
+	theme.set_stylebox(&"panel", &"PanelContainer", _frame(Color("#101d20"), Color("#5c6456"), 26))
+	theme.set_stylebox(&"panel", &"PopupMenu", _frame(Color("#172528"), Color("#4b5a55"), 10))
+	return theme
+
+
+func _frame(fill: Color, border: Color, padding: int) -> StyleBoxFlat:
+	var style: StyleBoxFlat = StyleBoxFlat.new()
+	style.bg_color = fill
+	style.border_color = border
+	style.set_border_width_all(1)
+	style.set_corner_radius_all(5)
+	style.content_margin_left = float(padding)
+	style.content_margin_right = float(padding)
+	style.content_margin_top = float(padding) * 0.55
+	style.content_margin_bottom = float(padding) * 0.55
+	return style

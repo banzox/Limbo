@@ -28,6 +28,10 @@ func set_accent_tint(tint: Color) -> void:
 		_mat.set_shader_parameter("accent_tint", _accent_tint)
 
 
+func set_underwater(amount: float) -> void:
+	_mat.set_shader_parameter("underwater", amount)
+
+
 func apply_quality(preset: int) -> void:
 	if _mat == null:
 		return

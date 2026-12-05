@@ -13,6 +13,7 @@ const FOOT_SOLE_OFFSET: float = 3.0
 
 const SILHOUETTE_FRONT: Color = Color(0.025, 0.028, 0.035, 1.0)
 const SILHOUETTE_BACK: Color = Color(0.095, 0.11, 0.14, 1.0)
+const SCARF_COLOR: Color = Color("#59403c")
 const EYE_COLOR: Color = Color(0.95, 0.97, 1.0, 1.0)
 
 var facing_dir: float = 1.0
@@ -63,7 +64,7 @@ var _foot_ray_l: RayCast2D = null
 var _foot_ray_r: RayCast2D = null
 
 var _walk_phase: float = 0.0
-var _prev_sin_phase: float = 0.0
+var _stride_blend: float = 0.0
 var _swim_phase: float = 0.0
 var _breath_phase: float = 0.0
 var _blink_timer: float = 3.2
@@ -97,7 +98,7 @@ func trigger_land_squash(strength: float) -> void:
 
 func reset_rig(spawn_world_pos: Vector2) -> void:
 	_walk_phase = 0.0
-	_prev_sin_phase = 0.0
+	_stride_blend = 0.0
 	_swim_phase = 0.0
 	_land_squash = 0.0
 	_pelvis_ik_drop = 0.0
@@ -170,20 +171,21 @@ func update_pose(delta: float, params: Dictionary) -> void:
 
 	# Walk / run / crawl / wade cycle
 	var is_locomoting: bool = (state == 1 or state == 2 or state == 7 or state == 12 or state == 13) and horiz_speed > 12.0
+	var stride_weight: float = clampf(inverse_lerp(8.0, 68.0, horiz_speed), 0.0, 1.0)
+	if not is_locomoting:
+		stride_weight = 0.0
+	_stride_blend = lerpf(_stride_blend, stride_weight, 1.0 - exp(-16.0 * delta))
 	if is_locomoting:
-		var cycle_speed: float = clampf(horiz_speed * 0.048, 3.5, 13.5)
+		var cycle_speed: float = clampf(horiz_speed * 0.054, 3.5, 14.2)
 		if state == 7:
 			cycle_speed *= 1.15
-		_walk_phase = fmod(_walk_phase + delta * cycle_speed, TAU)
-		var cur_sin: float = sin(_walk_phase)
-		# Trigger foot_planted at stride peaks (crossing zero from + to - and - to +).
-		if _prev_sin_phase <= 0.0 and cur_sin > 0.0:
-			foot_planted.emit(0)
-		elif _prev_sin_phase >= 0.0 and cur_sin < 0.0:
-			foot_planted.emit(1)
-		_prev_sin_phase = cur_sin
-	else:
-		_prev_sin_phase = 0.0
+		var previous_half: int = floori((_walk_phase + PI * 0.5) / PI)
+		var next_phase: float = _walk_phase + delta * cycle_speed
+		var next_half: int = floori((next_phase + PI * 0.5) / PI)
+		# Plant at the end of the forward swing, where the lifting foot returns to the floor.
+		if previous_half != next_half and state != 12 and _stride_blend > 0.36:
+			foot_planted.emit(posmod(next_half, 2))
+		_walk_phase = fposmod(next_phase, TAU)
 
 	if state == 14 or state == 15:
 		_swim_phase = fmod(_swim_phase + delta * (4.5 + clampf(vel.length() * 0.03, 0.0, 5.0)), TAU)
@@ -226,23 +228,21 @@ func update_pose(delta: float, params: Dictionary) -> void:
 		_pelvis_ik_drop = lerpf(_pelvis_ik_drop, 0.0, 1.0 - exp(-12.0 * delta))
 	else:
 		# Grounded: stride + foot-on-ground RayCast2D IK
-		var stride_len: float = 0.0
-		var stride_lift: float = 0.0
-		if is_locomoting:
-			var spd_norm: float = clampf(horiz_speed / 240.0, 0.25, 1.0)
-			stride_len = lerpf(8.5, 15.0, spd_norm)
-			if state == 7:
-				stride_len = 8.0
-			elif state == 12:
-				stride_len = 10.0
-			stride_lift = lerpf(3.5, 8.0, spd_norm)
+		var spd_norm: float = clampf(horiz_speed / 250.0, 0.0, 1.0)
+		var stride_len: float = lerpf(8.5, 18.0, spd_norm)
+		if state == 7:
+			stride_len = 8.0
+		elif state == 12:
+			stride_len = 10.0
+		stride_len *= _stride_blend
+		var stride_lift: float = lerpf(4.0, 10.5, spd_norm) * _stride_blend
 
 		var phase_l: float = _walk_phase
 		var phase_r: float = _walk_phase + PI
 		var lx: float = 4.0 + sin(phase_l) * stride_len
 		var rx: float = -4.0 + sin(phase_r) * stride_len
-		var lift_l: float = maxf(0.0, -cos(phase_l)) * stride_lift if is_locomoting else 0.0
-		var lift_r: float = maxf(0.0, -cos(phase_r)) * stride_lift if is_locomoting else 0.0
+		var lift_l: float = maxf(0.0, -cos(phase_l)) * stride_lift
+		var lift_r: float = maxf(0.0, -cos(phase_r)) * stride_lift
 
 		var probe_l: Dictionary = _probe_foot_ray(_foot_ray_l, lx)
 		var probe_r: Dictionary = _probe_foot_ray(_foot_ray_r, rx)
@@ -260,7 +260,7 @@ func update_pose(delta: float, params: Dictionary) -> void:
 		right_foot_rig = Vector2(rx, ground_y_r - FOOT_SOLE_OFFSET - lift_r)
 
 	# Apply Pelvis & Spine rotations
-	var stride_bob: float = absf(sin(_walk_phase)) * 2.2 if is_locomoting else 0.0
+	var stride_bob: float = absf(sin(_walk_phase)) * 2.2 * _stride_blend
 	bone_pelvis.position = Vector2(0.0, pelvis_y + _pelvis_ik_drop - stride_bob)
 	bone_pelvis.rotation = _current_lean * 0.35
 	bone_torso.rotation = _current_lean * 0.42
@@ -331,7 +331,7 @@ func _compute_procedural_hand_target(state: int, vel: Vector2, is_locomoting: bo
 		return Vector2(8.0 if is_front else -4.0, 11.0 - air_y)
 	if is_locomoting:
 		var p: float = _walk_phase + (PI if is_front else 0.0)
-		var amp: float = clampf(absf(vel.x) / 240.0, 0.35, 1.0) * 11.0
+		var amp: float = clampf(absf(vel.x) / 240.0, 0.35, 1.0) * 13.0 * _stride_blend
 		return Vector2(sin(p) * amp + 1.5, 18.5 - absf(sin(p)) * 2.5)
 	# Idle relaxed swing with subtle breath
 	var side_x: float = 2.5 if is_front else -1.5
@@ -526,7 +526,7 @@ func _init_scarf() -> void:
 	_scarf_line = Line2D.new()
 	_scarf_line.name = "ScarfTail"
 	_scarf_line.width = 4.2
-	_scarf_line.default_color = Color(0.035, 0.04, 0.05, 1.0)
+	_scarf_line.default_color = SCARF_COLOR.darkened(0.32)
 	_scarf_line.begin_cap_mode = Line2D.LINE_CAP_ROUND
 	_scarf_line.end_cap_mode = Line2D.LINE_CAP_ROUND
 	_scarf_line.z_index = 0
@@ -596,7 +596,7 @@ func _build_skeleton() -> void:
 		Vector2(-3.2, 2.4), Vector2(-3.0, -5.2), Vector2(2.8, -5.2), Vector2(3.2, 2.4),
 	]))
 	# Draped neck scarf collar wrap
-	var collar: Polygon2D = _attach_poly(bone_neck, Color(0.032, 0.036, 0.046, 1.0), PackedVector2Array([
+	var collar: Polygon2D = _attach_poly(bone_neck, SCARF_COLOR, PackedVector2Array([
 		Vector2(-6.2, -0.5), Vector2(-5.4, -3.8), Vector2(5.2, -3.6),
 		Vector2(6.4, -0.2), Vector2(4.4, 2.6), Vector2(-5.0, 2.8),
 	]))

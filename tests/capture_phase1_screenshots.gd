@@ -97,6 +97,7 @@ func _run_capture() -> void:
 
 	print("Captured 6 Phase 1+2 screenshots cleanly.")
 	root.get_node("AudioManager").call(&"stop_level_ambience")
+	root.get_node("AudioManager").call(&"stop_sfx")
 	unload_current_scene()
 	ProceduralArt.clear_caches()
 	await create_timer(0.12).timeout

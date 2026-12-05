@@ -18,8 +18,6 @@ var _streams: Dictionary = {}
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 
 var _amb_wind_player: AudioStreamPlayer = null
-var _amb_water_player: AudioStreamPlayer = null
-var _amb_drip_player: AudioStreamPlayer = null
 var _tension_player: AudioStreamPlayer = null
 var _score_player: AudioStreamPlayer = null
 
@@ -125,16 +123,6 @@ func start_level_ambience(preset: String = "forest") -> void:
 		_amb_wind_player.volume_db = -14.0 if preset == "forest" else -19.0
 		if not _amb_wind_player.playing:
 			_amb_wind_player.play()
-	if _amb_drip_player != null and _streams.has(&"amb_cavern_drip"):
-		_amb_drip_player.stream = _streams[&"amb_cavern_drip"]
-		_amb_drip_player.volume_db = -21.0
-		if not _amb_drip_player.playing:
-			_amb_drip_player.play()
-	if _amb_water_player != null and _streams.has(&"amb_water"):
-		_amb_water_player.stream = _streams[&"amb_water"]
-		_amb_water_player.volume_db = -28.0
-		if not _amb_water_player.playing:
-			_amb_water_player.play()
 	if _tension_player != null and _streams.has(&"amb_tension_low"):
 		_tension_player.stream = _streams[&"amb_tension_low"]
 		_tension_player.volume_db = -60.0
@@ -147,8 +135,13 @@ func start_level_ambience(preset: String = "forest") -> void:
 			_score_player.play()
 
 
+func stop_sfx() -> void:
+	for player: AudioStreamPlayer in _sfx_players:
+		player.stop()
+
+
 func stop_level_ambience() -> void:
-	for p in [_amb_wind_player, _amb_water_player, _amb_drip_player, _tension_player, _score_player]:
+	for p in [_amb_wind_player, _tension_player, _score_player]:
 		if p != null:
 			(p as AudioStreamPlayer).stop()
 
@@ -250,8 +243,6 @@ func _build_sfx_pool() -> void:
 
 func _build_ambient_players() -> void:
 	_amb_wind_player = _create_loop_player("AmbWind", &"Ambience", -16.0)
-	_amb_water_player = _create_loop_player("AmbWater", &"Ambience", -28.0)
-	_amb_drip_player = _create_loop_player("AmbDrip", &"Ambience", -22.0)
 	_tension_player = _create_loop_player("TensionStem", &"Music", -60.0)
 	_score_player = _create_loop_player("ScoreStem", &"Music", -60.0)
 
@@ -292,6 +283,7 @@ func _synthesize_phase1_streams() -> void:
 	_streams[&"jump"] = _gen_whoosh(0.14, 150.0, 340.0, 0.32)
 	_streams[&"land_soft"] = _gen_noise_burst(0.11, 105.0, 0.65, 0.35, 0.28)
 	_streams[&"land_heavy"] = _gen_noise_burst(0.19, 78.0, 0.85, 0.45, 0.35)
+	_streams[&"stalker_warning"] = _gen_noise_burst(0.36, 145.0, 0.25, 0.43, 0.07)
 	_streams[&"grab"] = _gen_noise_burst(0.055, 220.0, 0.38, 0.42, 0.15)
 	_streams[&"splash"] = _gen_water_step(0.32, 0.55)
 	_streams[&"bubble"] = _gen_bubble(0.14, 0.32)

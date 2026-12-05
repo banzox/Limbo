@@ -27,6 +27,19 @@ var spike_trap: SpikeHazard = null
 var backdrop: AtmosphericBackdrop = null
 var post_process: PostProcessLayer = null
 
+const SPAWN: Vector2 = Vector2(80.0, 398.0)
+const EMBERS: Dictionary = {
+	"tunnel": Vector2(974.0, 379.0),
+	"viaduct": Vector2(2520.0, 140.0),
+	"basin": Vector2(3796.0, 553.0),
+}
+
+var _menu: JourneyMenu
+var _ambient: CanvasModulate
+var _stalkers: Array[HollowStalker] = []
+var _embers: Array = []
+var _underwater: float = 0.0
+var _beacon_finished: bool = false
 var _hud: CanvasLayer = null
 var _debug_panel: PanelContainer = null
 var _debug_label: Label = null
@@ -34,6 +47,7 @@ var _oxygen_bar_bg: ColorRect = null
 var _oxygen_bar_fill: ColorRect = null
 var _beacon_glow: Node2D = null
 var _beacon_light: PointLight2D = null
+var _beacon_runes: Array[Polygon2D] = []
 var _sway_grass_mat: ShaderMaterial = null
 var _sway_vine_mat: ShaderMaterial = null
 var _time: float = 0.0
@@ -52,10 +66,10 @@ func _ready() -> void:
 	_sway_vine_mat.set_shader_parameter("max_height", 110.0)
 	_sway_vine_mat.set_shader_parameter("sway_strength", 4.2)
 
-	var ambient_mod: CanvasModulate = CanvasModulate.new()
-	ambient_mod.name = "WorldAmbientTint"
-	ambient_mod.color = Color(0.76, 0.80, 0.87, 1.0)
-	add_child(ambient_mod)
+	_ambient = CanvasModulate.new()
+	_ambient.name = "WorldAmbientTint"
+	_ambient.color = Color("#b9d0cc")
+	add_child(_ambient)
 
 	_build_backdrop_parallax()
 	_build_world_geometry()
@@ -63,15 +77,110 @@ func _ready() -> void:
 	_build_mechanics()
 	_spawn_player_and_camera()
 	_build_hud()
+	_restore_journey()
+	_build_encounters()
 
-	var gm: Node = get_node_or_null("/root/GameManager")
-	if gm != null:
-		gm.set(&"current_level_id", 0)
-		gm.call(&"set_checkpoint", Vector2(80.0, 398.0), "spawn", false)
+	_menu = JourneyMenu.new()
+	_menu.name = "JourneyMenu"
+	add_child(_menu)
 
-	var am: Node = get_node_or_null("/root/AudioManager")
-	if am != null:
-		am.call(&"start_level_ambience", "forest")
+	InputManager.set_input_blocked(false)
+	AudioManager.start_level_ambience("forest")
+
+
+func _restore_journey() -> void:
+	GameManager.current_level_id = GameManager.JOURNEY_ID if GameManager.journey_active else 0
+	GameManager.set_checkpoint(SPAWN, "spawn", false)
+	if not GameManager.journey_active:
+		return
+	_embers = SaveManager.get_collectibles(GameManager.JOURNEY_ID)
+	_update_beacon_runes()
+	if not GameManager.resume_journey:
+		return
+	var saved: Dictionary = SaveManager.get_checkpoint(GameManager.JOURNEY_ID)
+	for marker: Checkpoint in [checkpoint_1, checkpoint_2]:
+		if marker.checkpoint_id == String(saved.get("id", "")):
+			marker.activate(true)
+			boy.respawn_at(marker.global_position)
+			camera.snap_to_target()
+			return
+
+
+func _build_encounters() -> void:
+	var lower_stalker: HollowStalker = HollowStalker.new()
+	lower_stalker.name = "ViaductStalker"
+	lower_stalker.position = Vector2(2283.0, 400.0)
+	lower_stalker.patrol_half_width = 22.0
+	_add_stalker(lower_stalker)
+
+	var beacon_stalker: HollowStalker = HollowStalker.new()
+	beacon_stalker.name = "BeaconStalker"
+	beacon_stalker.position = Vector2(4415.0, 400.0)
+	beacon_stalker.patrol_half_width = 27.0
+	beacon_stalker.warning_time = 0.38
+	beacon_stalker.lunge_speed = 270.0
+	beacon_stalker.eye_color = Color("#d5a4b2")
+	_add_stalker(beacon_stalker)
+	if not GameManager.journey_active:
+		return
+	for id: String in EMBERS:
+		if _embers.has(id):
+			continue
+		var ember: WayfindingEmber = WayfindingEmber.new()
+		ember.ember_id = id
+		ember.position = EMBERS[id]
+		ember.recovered.connect(_on_ember_recovered)
+		add_child(ember)
+
+	var arrival: Area2D = Area2D.new()
+	arrival.name = "BeaconArrival"
+	arrival.position = Vector2(4514.0, 358.0)
+	arrival.collision_layer = 0
+	arrival.collision_mask = 4
+	arrival.monitorable = false
+	var shape: RectangleShape2D = RectangleShape2D.new()
+	shape.size = Vector2(52.0, 120.0)
+	var collision: CollisionShape2D = CollisionShape2D.new()
+	collision.shape = shape
+	arrival.add_child(collision)
+	arrival.body_entered.connect(_on_beacon_arrival)
+	add_child(arrival)
+
+
+func _add_stalker(stalker: HollowStalker) -> void:
+	stalker.target = boy
+	stalker.z_index = 4
+	_stalkers.append(stalker)
+	add_child(stalker)
+
+
+func _on_ember_recovered(id: String) -> void:
+	if not _embers.has(id):
+		_embers.append(id)
+		SaveManager.mark_collectible(GameManager.JOURNEY_ID, id)
+		GameManager.collectible_found.emit(GameManager.JOURNEY_ID, id)
+		_update_beacon_runes()
+
+
+func _update_beacon_runes() -> void:
+	for index: int in range(_beacon_runes.size()):
+		var recovered: bool = _embers.has(EMBERS.keys()[index])
+		_beacon_runes[index].color = Color("#f8d499") if recovered else Color("#665d54")
+
+
+func _on_beacon_arrival(body: Node2D) -> void:
+	if body != boy or _beacon_finished or GameManager.state != GameManager.GameState.PLAYING:
+		return
+	_beacon_finished = true
+	SaveManager.mark_level_completed(GameManager.JOURNEY_ID, false)
+	GameManager.set_state(GameManager.GameState.CUTSCENE)
+	InputManager.set_input_blocked(true)
+	boy.set_physics_process(false)
+	AudioManager.play_sfx(&"checkpoint", 0.0, -2.0, 0.8)
+	var ignition: Tween = create_tween().set_parallel(true)
+	ignition.tween_property(_beacon_light, "energy", 2.3, 0.55)
+	ignition.tween_property(_beacon_glow, "modulate", Color(1.0, 0.91, 0.73, 1.0), 0.55)
+	ignition.finished.connect(func() -> void: _menu.show_completion(_embers.size(), EMBERS.size()))
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -82,7 +191,7 @@ func _unhandled_input(event: InputEvent) -> void:
 func _process(delta: float) -> void:
 	_time += delta
 	if _beacon_glow != null:
-		var pulse: float = 1.0 + sin(_time * 2.2) * 0.06
+		var pulse: float = (1.6 if _beacon_finished else 1.0) + sin(_time * 2.2) * 0.06
 		_beacon_glow.scale = Vector2(pulse, pulse)
 		if _beacon_light != null:
 			_beacon_light.texture_scale = 4.2 + sin(_time * 2.2) * 0.25
@@ -98,10 +207,20 @@ func _process(delta: float) -> void:
 		var chasm_tension: float = clampf(1.0 - absf(bx - 2890.0) / 260.0, 0.0, 1.0) * 0.75
 		var spike_tension: float = clampf(1.0 - absf(bx - 4235.0) / 210.0, 0.0, 1.0) * 0.90
 		var swell: float = clampf((bx - 4280.0) / 220.0, 0.0, 1.0)
-		var am: Node = get_node_or_null("/root/AudioManager")
-		if am != null:
-			am.call(&"set_tension", maxf(chasm_tension, spike_tension))
-			am.call(&"set_emotional_swell", swell)
+		var enemy_tension: float = 0.0
+		for stalker: HollowStalker in _stalkers:
+			enemy_tension = maxf(enemy_tension, stalker.threat())
+		AudioManager.set_tension(maxf(maxf(chasm_tension, spike_tension), enemy_tension))
+		AudioManager.set_emotional_swell(1.0 if _beacon_finished else swell)
+
+		var wet: float = 1.0 if boy.state == Boy.State.SWIM_DIVE else 0.0
+		_underwater = lerpf(_underwater, wet, 1.0 - exp(-4.5 * delta))
+		post_process.set_underwater(_underwater)
+		backdrop.underwater = _underwater
+		var warm: float = smoothstep(4100.0, 4496.0, bx)
+		var pool: float = smoothstep(3160.0, 3450.0, bx) * (1.0 - smoothstep(3970.0, 4130.0, bx))
+		_ambient.color = Color("#b9d0cc").lerp(Color("#96b7ce"), pool).lerp(Color("#e9c49a"), warm)
+
 
 	if _debug_panel != null and _debug_panel.visible and _debug_label != null and boy != null:
 		var im: Node = get_node_or_null("/root/InputManager")
@@ -492,7 +611,7 @@ func _build_mechanics() -> void:
 func _spawn_player_and_camera() -> void:
 	boy = BOY_SCENE.instantiate() as Boy
 	boy.name = "Boy"
-	boy.position = Vector2(80.0, 398.0)
+	boy.position = SPAWN
 	add_child(boy)
 
 	camera = CAMERA_SCENE.instantiate() as CinematicCamera
@@ -524,20 +643,6 @@ func _build_hud() -> void:
 	_oxygen_bar_fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_oxygen_bar_bg.add_child(_oxygen_bar_fill)
 
-	var quality_picker: OptionButton = OptionButton.new()
-	quality_picker.add_item("Low", GameManager.QualityPreset.LOW)
-	quality_picker.add_item("Med", GameManager.QualityPreset.MEDIUM)
-	quality_picker.add_item("High", GameManager.QualityPreset.HIGH)
-	quality_picker.tooltip_text = "Graphics quality"
-	quality_picker.focus_mode = Control.FOCUS_NONE
-	_hud.add_child(quality_picker)
-	quality_picker.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	quality_picker.offset_left = -108.0
-	quality_picker.offset_right = -24.0
-	quality_picker.offset_top = 22.0
-	quality_picker.offset_bottom = 66.0
-	quality_picker.select(int(GameManager.quality_preset))
-	quality_picker.item_selected.connect(_set_quality)
 	GameManager.quality_changed.connect(_apply_light_quality)
 	_apply_light_quality(int(GameManager.quality_preset))
 
@@ -554,10 +659,6 @@ func _build_hud() -> void:
 	_debug_label = Label.new()
 	_debug_label.add_theme_font_size_override("font_size", 13)
 	_debug_panel.add_child(_debug_label)
-
-
-func _set_quality(index: int) -> void:
-	GameManager.set_quality_preset(index as GameManager.QualityPreset)
 
 
 func _apply_light_quality(preset: int) -> void:
@@ -596,12 +697,18 @@ func _add_solid_poly(parent_node: Node2D, node_name: String, pts: PackedVector2A
 	vis_poly.color = Color(0.042, 0.039, 0.044, 1.0) if surf == SurfaceTag.SurfaceType.WOOD else Color(0.028, 0.033, 0.042, 1.0)
 	body.add_child(vis_poly)
 
-	# Crisp subtle top rim highlight along upper surface for Limbo-inspired silhouette depth
-	var rim: Line2D = Line2D.new()
-	rim.width = 1.6
-	rim.default_color = Color(0.42, 0.46, 0.54, 0.40) if surf == SurfaceTag.SurfaceType.WOOD else Color(0.36, 0.42, 0.52, 0.34)
-	rim.points = vis_pts
-	body.add_child(rim)
+	var stone: Color = Color("#35454a") if surf != SurfaceTag.SurfaceType.WOOD else Color("#6b5b4d")
+	for i: int in range(pts.size() - 1):
+		var a: Vector2 = pts[i]
+		var b: Vector2 = pts[i + 1]
+		if b.x - a.x < 8.0:
+			continue
+		var lip: Line2D = Line2D.new()
+		lip.points = ProceduralArt.subdivide_organic_edge(a, b, 24.0, 2.2, hash(node_name) + i * 31)
+		lip.width = 2.0
+		lip.default_color = Color(stone, 0.70)
+		body.add_child(lip)
+		_add_surface_striations(body, a, b, stone, surf == SurfaceTag.SurfaceType.WOOD, i)
 
 	if node_name in [
 		"Zone2_TunnelCeiling", "Zone3_LedgeA", "Zone3_LedgeB",
@@ -617,6 +724,27 @@ func _add_solid_poly(parent_node: Node2D, node_name: String, pts: PackedVector2A
 
 	parent_node.add_child(body)
 	return body
+
+
+func _add_surface_striations(body: Node2D, a: Vector2, b: Vector2, color: Color, wood: bool, span: int) -> void:
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = hash(str(body.name) + str(span))
+	var width: float = b.x - a.x
+	var count: int = clampi(int(width / 17.0), 1, 30)
+	var detail: GroundMarks = GroundMarks.new()
+	var slices: PackedVector2Array = PackedVector2Array()
+	for index: int in range(count):
+		var t: float = (float(index) + rng.randf_range(0.17, 0.65)) / float(count)
+		var point: Vector2 = a.lerp(b, t) + Vector2(0.0, rng.randf_range(4.0, 16.0))
+		var direction: Vector2 = Vector2(rng.randf_range(4.0, 26.0), rng.randf_range(0.0, 6.0))
+		if wood:
+			direction = Vector2(1.5, rng.randf_range(7.0, 12.0))
+		direction.x = minf(direction.x, b.x - point.x)
+		slices.append(point)
+		slices.append(point + direction)
+	detail.marks = slices
+	detail.stroke = Color(color, 0.4)
+	body.add_child(detail)
 
 
 func _add_lantern_prop(parent_node: Node2D, base_pos: Vector2) -> void:
@@ -701,7 +829,11 @@ func _build_distant_beacon(parent_node: Node2D, base_pos: Vector2) -> void:
 	# Glowing carved rune slits along the monolith core
 	for ry in [-48.0, -76.0, -100.0]:
 		var rune: Polygon2D = Polygon2D.new()
-		rune.color = Color(1.0, 0.90, 0.66, 0.72)
+		rune.color = Color("#665d54")
+		var etching: CanvasItemMaterial = CanvasItemMaterial.new()
+		etching.light_mode = CanvasItemMaterial.LIGHT_MODE_UNSHADED
+		rune.material = etching
+		_beacon_runes.append(rune)
 		rune.polygon = PackedVector2Array([
 			Vector2(-2.2, ry - 6.0), Vector2(2.2, ry - 6.0),
 			Vector2(1.5, ry + 6.0), Vector2(-1.5, ry + 6.0),
@@ -711,6 +843,7 @@ func _build_distant_beacon(parent_node: Node2D, base_pos: Vector2) -> void:
 	_beacon_glow = Node2D.new()
 	_beacon_glow.position = base_pos + Vector2(0.0, -128.0)
 	_beacon_glow.z_index = 4
+	_beacon_glow.modulate.a = 0.62
 	_beacon_glow.add_child(ProceduralArt.build_additive_glow_sprite(175.0, Color(1.0, 0.86, 0.58, 0.45), 256, 2.2))
 	_beacon_glow.add_child(ProceduralArt.build_additive_glow_sprite(76.0, Color(1.0, 0.94, 0.78, 0.65), 192, 2.0))
 	parent_node.add_child(_beacon_glow)
@@ -732,7 +865,7 @@ func _build_distant_beacon(parent_node: Node2D, base_pos: Vector2) -> void:
 	_beacon_light.texture = ProceduralArt.make_radial_light_texture(256, 1.9)
 	_beacon_light.texture_scale = 4.2
 	_beacon_light.color = Color(1.0, 0.90, 0.68, 1.0)
-	_beacon_light.energy = 1.35
+	_beacon_light.energy = 0.78
 	_beacon_light.range_z_min = -64
 	_beacon_light.range_z_max = 64
 	_beacon_light.add_to_group(&"quality_shadow_lights")

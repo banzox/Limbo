@@ -18,6 +18,10 @@ const SWAY_SHADER: Shader = preload("res://shaders/wind_sway.gdshader")
 @export var fog_col: Color = Color(0.54, 0.61, 0.72, 0.36)
 @export var fg_col: Color = Color(0.015, 0.018, 0.025, 1.0)
 
+var underwater: float = 0.0
+
+var _quality: int = 1
+var _mote_phase: float = 0.0
 var _layer_nodes: Array[Node] = []
 var _shader_fx_nodes: Array[CanvasItem] = []
 var _motes_canvas: Node2D = null
@@ -34,12 +38,13 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
-	if _motes_canvas == null or _motes.is_empty():
+	if _quality == 0 or _motes_canvas == null or _motes.is_empty():
 		return
+	_mote_phase += delta
 	for m in _motes:
 		var pos: Vector2 = m["pos"] as Vector2
 		var vel: Vector2 = m["vel"] as Vector2
-		pos += vel * delta
+		pos += delta * vel.lerp(Vector2(-2.5, -18.0), underwater)
 		if pos.x < -200.0:
 			pos.x = level_width + 100.0
 		if pos.y < 30.0:
@@ -292,11 +297,19 @@ func build_layers() -> void:
 func _on_motes_draw() -> void:
 	if _motes_canvas == null:
 		return
-	for m in _motes:
-		_motes_canvas.draw_circle(m["pos"] as Vector2, float(m["r"]), m["col"] as Color)
+	var count: int = _motes.size() if _quality == 2 else int(_motes.size() * 0.72)
+	for index: int in range(count):
+		var mote: Dictionary = _motes[index]
+		var tint: Color = mote["col"]
+		tint = tint.lerp(Color(0.58, 0.84, 0.89, 0.38), underwater)
+		tint.a *= 0.67 + 0.33 * sin(_mote_phase * 1.8 + index * 2.0)
+		var point: Vector2 = mote["pos"]
+		_motes_canvas.draw_circle(point, float(mote["r"]), tint, true, -1.0, true)
 
 
 func _apply_quality(preset: int) -> void:
+	_quality = preset
+	_motes_canvas.visible = preset > 0
 	var show_shader_fx: bool = preset >= 1
 	for fx in _shader_fx_nodes:
 		if is_instance_valid(fx):
