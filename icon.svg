@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="42%" r="65%">
+      <stop offset="0%" stop-color="#2b3342"/>
+      <stop offset="65%" stop-color="#12161f"/>
+      <stop offset="100%" stop-color="#06080c"/>
+    </radialGradient>
+    <radialGradient id="eyeglow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.95"/>
+      <stop offset="55%" stop-color="#ffdca8" stop-opacity="0.4"/>
+      <stop offset="100%" stop-color="#ffdca8" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="128" height="128" rx="26" fill="url(#bg)"/>
+  <circle cx="64" cy="48" r="34" fill="#1b2230" opacity="0.45"/>
+  <!-- Boy silhouette bust -->
+  <path d="M40 128 L44 92 Q45 80 56 76 L72 76 Q83 80 84 92 L88 128 Z" fill="#07080b"/>
+  <!-- Scarf trail -->
+  <path d="M48 80 Q28 84 18 96 Q32 92 48 88 Z" fill="#090b0f"/>
+  <!-- Head and messy hair -->
+  <path d="M42 54 Q40 34 54 27 L58 18 L63 25 L71 17 L73 27 Q85 32 84 49 Q84 68 64 72 Q44 70 42 54 Z" fill="#07080b"/>
+  <!-- Eye glow halos -->
+  <circle cx="57" cy="51" r="11" fill="url(#eyeglow)"/>
+  <circle cx="72" cy="51" r="11" fill="url(#eyeglow)"/>
+  <!-- Glowing eyes -->
+  <ellipse cx="57" cy="51" rx="3.4" ry="4.4" fill="#f7f9ff"/>
+  <ellipse cx="72" cy="51" rx="3.4" ry="4.4" fill="#f7f9ff"/>
+</svg>

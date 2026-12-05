@@ -1,0 +1,77 @@
+[gd_scene load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://scripts/player/boy.gd" id="1_boy"]
+[ext_resource type="Script" path="res://scripts/player/boy_rig.gd" id="2_rig"]
+
+[sub_resource type="CapsuleShape2D" id="CapsuleShape2D_stand"]
+radius = 9.5
+height = 64.0
+
+[sub_resource type="CapsuleShape2D" id="CapsuleShape2D_crouch"]
+radius = 9.5
+height = 34.0
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_det"]
+size = Vector2(26, 56)
+
+[node name="Boy" type="CharacterBody2D"]
+collision_layer = 4
+collision_mask = 11
+floor_max_angle = 0.802851
+floor_snap_length = 8.0
+script = ExtResource("1_boy")
+
+[node name="RigRoot" type="Node2D" parent="."]
+script = ExtResource("2_rig")
+
+[node name="StandingCollider" type="CollisionShape2D" parent="."]
+position = Vector2(0, -32)
+shape = SubResource("CapsuleShape2D_stand")
+
+[node name="CrouchCollider" type="CollisionShape2D" parent="."]
+position = Vector2(0, -17)
+shape = SubResource("CapsuleShape2D_crouch")
+disabled = true
+
+[node name="CeilingRayL" type="RayCast2D" parent="."]
+position = Vector2(-7, -18)
+target_position = Vector2(0, -48)
+collision_mask = 9
+
+[node name="CeilingRayR" type="RayCast2D" parent="."]
+position = Vector2(7, -18)
+target_position = Vector2(0, -48)
+collision_mask = 9
+
+[node name="LedgeAboveRay" type="RayCast2D" parent="."]
+position = Vector2(0, -64)
+target_position = Vector2(20, 0)
+collision_mask = 9
+
+[node name="LedgeChestRay" type="RayCast2D" parent="."]
+position = Vector2(0, -44)
+target_position = Vector2(18, 0)
+collision_mask = 9
+
+[node name="LedgeTopRay" type="RayCast2D" parent="."]
+position = Vector2(16, -70)
+target_position = Vector2(0, 34)
+collision_mask = 9
+
+[node name="PushRayR" type="RayCast2D" parent="."]
+position = Vector2(0, -24)
+target_position = Vector2(19, 0)
+collision_mask = 8
+
+[node name="PushRayL" type="RayCast2D" parent="."]
+position = Vector2(0, -24)
+target_position = Vector2(-19, 0)
+collision_mask = 8
+
+[node name="DetectorArea" type="Area2D" parent="."]
+collision_layer = 0
+collision_mask = 112
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="DetectorArea"]
+position = Vector2(0, -30)
+shape = SubResource("RectangleShape2D_det")

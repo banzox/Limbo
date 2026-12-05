@@ -1,0 +1,17 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/mechanics/spike_hazard.gd" id="1_sp"]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_sp"]
+size = Vector2(88, 17)
+
+[node name="SpikeHazard" type="Area2D"]
+collision_layer = 128
+collision_mask = 4
+script = ExtResource("1_sp")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+position = Vector2(0, -8.5)
+shape = SubResource("RectangleShape2D_sp")
+
+[node name="Visual" type="Node2D" parent="."]

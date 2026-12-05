@@ -1,0 +1,18 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/mechanics/ladder.gd" id="1_lad"]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_lad"]
+size = Vector2(42, 236)
+
+[node name="ClimbableLadder" type="Area2D"]
+collision_layer = 16
+collision_mask = 4
+monitoring = false
+script = ExtResource("1_lad")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+position = Vector2(0, -114)
+shape = SubResource("RectangleShape2D_lad")
+
+[node name="Visual" type="Node2D" parent="."]

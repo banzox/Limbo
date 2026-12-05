@@ -1,0 +1,20 @@
+# Godot 4 generated cache & imports
+.godot/
+*.translation
+
+# Android signing & build outputs
+*.keystore
+*.jks
+*.apk
+*.aab
+android/build/
+
+# OS & temporary files
+.DS_Store
+Thumbs.db
+*.tmp
+*.log
+*.bak
+
+# Godot Android signing sidecars
+*.idsig
