@@ -1,6 +1,6 @@
 # Umbra: Toward the Light
 
-Umbra is an original atmospheric 2D puzzle-platformer. Niran is the lantern courier, with an original painted teal coat, copper scarf, and a joint-driven costume. Begin or continue your journey from the title screen. Cross the eight areas of the existing room, evade the stalkers, and restore the beacon. Three optional embers can be recovered along the route. A counterweight gate on the bridge responds to the weight of the crate. Four lanterns save your position. Embers remain recovered after death or when you return to the title. The viaduct, grotto and sanctuary each have their own scenery.
+Umbra is an original atmospheric 2D puzzle-platformer. Niran is the lantern courier, with an original painted teal coat, copper scarf, and a joint-driven costume. Begin or continue your journey from the title screen. Cross the eight areas of the existing room, evade the stalkers, and restore the beacon. Three optional embers can be recovered along the route. Let the crate settle on the bridge plate, then use Grab near the flooded valve to lift the basin grate. The sanctuary guardian telegraphs its strike, leaving time to crouch past or jump over it. Four lanterns save your position. Embers remain recovered after death or when you return to the title. The viaduct, grotto and sanctuary each have their own scenery.
 
 ## Run
 
@@ -28,6 +28,7 @@ godot --headless --script res://tests/verify_phase1.gd
 godot --headless --script res://tests/verify_phase2.gd
 godot --headless --script res://tests/verify_journey.gd
 godot --headless --script res://tests/verify_continuous_route.gd
+godot --headless --script res://tests/verify_puzzles.gd
 godot --headless --script res://tests/verify_mobile_startup.gd -- --mobile-profile
 ```
 

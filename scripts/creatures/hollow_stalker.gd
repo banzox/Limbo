@@ -4,8 +4,8 @@ extends Node2D
 enum Behaviour { PATROL, WARNING, LUNGE, RECOVER }
 
 const PATROL_SPEED: float = 39.0
-const LUNGE_TIME: float = 0.33
-const RECOVER_TIME: float = 1.15
+const CLAW_REACH: float = 36.0
+const CLAW_CENTER_Y: float = -19.0
 const SHELL: Color = Color("#101819")
 const RIM: Color = Color("#43564e")
 
@@ -13,6 +13,8 @@ var target: Boy
 var patrol_half_width: float = 35.0
 var lunge_speed: float = 240.0
 var warning_time: float = 0.47
+var lunge_time: float = 0.33
+var recover_time: float = 1.15
 var eye_color: Color = Color("#9cdaa8")
 var behaviour: Behaviour = Behaviour.PATROL
 var _home: Vector2
@@ -22,11 +24,21 @@ var _clock: float = 0.0
 var _step_phase: float = 0.0
 var _timer: float = 0.0
 var _warning_sound: AudioStreamPlayer2D
+var _claw_query: PhysicsShapeQueryParameters2D
+
+
+func _target_center() -> Vector2:
+	return target.global_position + Vector2(0.0, -17.0 if target.is_crouching() else -30.0)
 
 
 func _ready() -> void:
 	add_to_group(&"resettable")
 	_home = position
+	var claw: RectangleShape2D = RectangleShape2D.new()
+	claw.size = Vector2(CLAW_REACH, 24.0)
+	_claw_query = PhysicsShapeQueryParameters2D.new()
+	_claw_query.shape = claw
+	_claw_query.collision_mask = 4
 	_warning_sound = AudioStreamPlayer2D.new()
 	_warning_sound.stream = AudioManager.get_stream(&"stalker_warning")
 	_warning_sound.bus = &"SFX"
@@ -78,43 +90,71 @@ func _physics_process(delta: float) -> void:
 		Behaviour.WARNING:
 			if _timer <= 0.0:
 				behaviour = Behaviour.LUNGE
-				_timer = LUNGE_TIME
+				_timer = lunge_time
 		Behaviour.LUNGE:
 			desired_speed = _direction * lunge_speed
 			if _timer <= 0.0:
 				behaviour = Behaviour.RECOVER
-				_timer = RECOVER_TIME
+				_timer = recover_time
 				desired_speed = 0.0
 		Behaviour.RECOVER:
 			if _timer <= 0.0:
 				behaviour = Behaviour.PATROL
 
-	_motion = move_toward(_motion, desired_speed, delta * (2000.0 if behaviour == Behaviour.LUNGE else 620.0))
+	var acceleration: float = 620.0 if behaviour == Behaviour.PATROL else 2000.0
+	_motion = move_toward(_motion, desired_speed, delta * acceleration)
 	var lane_limit: float = patrol_half_width + 18.0
 	position.x = clampf(position.x + _motion * delta, _home.x - lane_limit, _home.x + lane_limit)
 	_step_phase = fposmod(_step_phase + absf(_motion) * delta * 0.23, TAU)
 
-	# The claws are dangerous only on the forward stroke. The anticipation and recovery are safe.
+	# Detection holds the facing direction for the whole windup and attack.
 	if behaviour == Behaviour.LUNGE and target.state != Boy.State.DEAD:
-		offset = target.global_position - global_position
-		var reach: float = offset.x * _direction
-		if reach > -10.0 and reach < 36.0 and offset.y > -29.0 and offset.y < 22.0:
-			target.die(&"stalker", Vector2(_direction * 150.0, -65.0))
+		_strike_target()
 	queue_redraw()
 
 
 func _can_sense_target(offset: Vector2) -> bool:
 	if target.state == Boy.State.DEAD or absf(offset.y) > 22.0:
 		return false
-	if target.is_crouching():
-		return absf(offset.x) < 11.0
 	var facing_player: bool = offset.x * _direction > 0.0
-	return absf(offset.x) < (102.0 if facing_player else 55.0)
+	var sense_distance: float = 102.0 if facing_player else 55.0
+	if target.is_crouching():
+		sense_distance = 11.0
+	return absf(offset.x) < sense_distance and _has_clear_path(_target_center())
+
+
+func _has_clear_path(destination: Vector2) -> bool:
+	var eye: Vector2 = global_position + Vector2(_direction * 14.0, -26.0)
+	if eye.is_equal_approx(destination):
+		return true
+	var trace: PhysicsRayQueryParameters2D = PhysicsRayQueryParameters2D.create(eye, destination, 1 | 8)
+	trace.hit_from_inside = true
+	return get_world_2d().direct_space_state.intersect_ray(trace).is_empty()
+
+
+func _lunge_extension() -> float:
+	return sin(clampf(_timer / lunge_time, 0.0, 1.0) * PI) if behaviour == Behaviour.LUNGE else 0.0
+
+
+func _strike_target() -> void:
+	var offset: Vector2 = _target_center() - global_position
+	var extension: float = _lunge_extension() * 11.0
+	if absf(offset.x) > CLAW_REACH + extension + 12.0 or absf(offset.y - CLAW_CENTER_Y) > 54.0:
+		return
+	var center: Vector2 = global_position + Vector2((CLAW_REACH * 0.5 + extension) * _direction, CLAW_CENTER_Y)
+	_claw_query.transform = Transform2D(0.0, center)
+	for hit: Dictionary in get_world_2d().direct_space_state.intersect_shape(_claw_query, 2):
+		if hit.get(&"collider") == target and _has_clear_path(_target_center()):
+			target.die(&"stalker", Vector2(_direction * 150.0, -65.0))
+			return
 
 
 func _draw() -> void:
 	var warning: float = 1.0 - clampf(_timer / warning_time, 0.0, 1.0) if behaviour == Behaviour.WARNING else 0.0
-	var attack: float = sin(clampf(_timer / LUNGE_TIME, 0.0, 1.0) * PI) if behaviour == Behaviour.LUNGE else 0.0
+	var attack: float = _lunge_extension()
+	if behaviour == Behaviour.WARNING:
+		var tell: Color = Color(1.0, 0.72, 0.39, lerpf(0.18, 0.72, warning))
+		draw_line(Vector2(_direction * 9.0, -1.0), Vector2(_direction * lerpf(22.0, 47.0, warning), -1.0), tell, 1.7, true)
 	var body_y: float = -26.0 + sin(_clock * 3.5) * 1.4 + warning * 5.0
 	var body_x: float = attack * 11.0 * _direction
 	draw_set_transform(Vector2(body_x, body_y), 0.0, Vector2(_direction, 1.0))

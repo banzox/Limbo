@@ -52,11 +52,12 @@ func _run() -> void:
 	await _move_to(1728.0)
 	await _move_to(1930.0, {"grab": true}, 220)
 	_assert(_boy.state == Boy.State.PUSH_PULL, "Reach and push the crate from the entrance route")
+	await _hold(Vector2.ZERO, {"grab": true}, 34)
+	_assert(bool(gate.get(&"latched")), "Let the crate settle on the bridge pressure plate")
 	await _jump(22)
 	await _hold(Vector2.ZERO, {}, 25)
 	await _jump(45)
 	_assert(_boy.position.x > 2025.0 and _boy.position.y < 245.0, "Climb the bridge wall using the crate")
-	_assert(bool(gate.get(&"latched")), "The crate engages the bridge pressure plate")
 
 	# Cross above the first patrol and come off the ladder onto solid decking.
 	await _move_to(2214.0)
@@ -76,6 +77,10 @@ func _run() -> void:
 	await _hold(Vector2.DOWN, {"crouch": true}, 48)
 	await _move_to(3785.0, {"crouch": true})
 	_assert(_boy.position.x > 3735.0 and _boy.state == Boy.State.SWIM_DIVE, "Dive below the submerged arch")
+	var sluice: Node = _room.get(&"basin_sluice") as Node
+	_assert(not bool(sluice.get(&"latched")), "Approach the closed grate")
+	await _hold(Vector2.ZERO, {"crouch": true, "grab": true}, 3)
+	_assert(bool(sluice.get(&"latched")), "Use Grab to turn the submerged valve")
 	await _hold(Vector2.UP, {}, 85)
 	await _move_to(4170.0, {}, 220)
 	_assert(_boy.position.x > 4160.0 and _boy.is_on_floor(), "Leave the pool and reach the final approach on foot")

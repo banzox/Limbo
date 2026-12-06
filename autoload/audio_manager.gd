@@ -288,6 +288,7 @@ func _synthesize_phase1_streams() -> void:
 	_streams[&"splash"] = _gen_water_step(0.32, 0.55)
 	_streams[&"bubble"] = _gen_bubble(0.14, 0.32)
 	_streams[&"checkpoint"] = _gen_chime(0.72, 330.0, 495.0, 0.30)
+	_streams[&"gate_latch"] = _gen_chime(0.24, 148.0, 377.0, 0.52)
 	_streams[&"death"] = _gen_death_impact(0.42, 0.62)
 
 

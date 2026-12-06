@@ -22,6 +22,7 @@ var swing_rope: PhysicsRope = null
 var climb_ladder: ClimbableLadder = null
 var water_pool: WaterVolume = null
 var counterweight: CounterweightGate
+var basin_sluice: BasinSluice
 var checkpoint_1: Checkpoint = null
 var checkpoint_2: Checkpoint = null
 var spike_trap: SpikeHazard = null
@@ -32,7 +33,7 @@ const SPAWN: Vector2 = Vector2(80.0, 398.0)
 const EMBERS: Dictionary = {
 	"tunnel": Vector2(974.0, 379.0),
 	"viaduct": Vector2(2520.0, 140.0),
-	"basin": Vector2(3796.0, 553.0),
+	"basin": Vector2(3554.0, 567.0),
 }
 
 var _checkpoints: Array[Checkpoint] = []
@@ -84,6 +85,7 @@ func _ready() -> void:
 	GameManager.record_startup_step("Building gameplay")
 	_build_mechanics()
 	_spawn_player_and_camera()
+	basin_sluice.player = boy
 	_build_hud()
 	_restore_journey()
 	_build_encounters()
@@ -112,6 +114,7 @@ func _restore_journey() -> void:
 		if marker.checkpoint_id == String(saved.get("id", "")):
 			marker.activate(true)
 			counterweight.reset_state()
+			basin_sluice.reset_state()
 			boy.respawn_at(marker.global_position)
 			camera.snap_to_target()
 			return
@@ -128,7 +131,9 @@ func _build_encounters() -> void:
 	beacon_stalker.name = "BeaconStalker"
 	beacon_stalker.position = Vector2(4415.0, 400.0)
 	beacon_stalker.patrol_half_width = 27.0
-	beacon_stalker.warning_time = 0.38
+	beacon_stalker.warning_time = 0.65
+	beacon_stalker.lunge_time = 0.29
+	beacon_stalker.recover_time = 1.35
 	beacon_stalker.lunge_speed = 270.0
 	beacon_stalker.eye_color = Color("#d5a4b2")
 	_add_stalker(beacon_stalker)
@@ -663,6 +668,12 @@ func _build_mechanics() -> void:
 		ap_light.range_z_max = 64
 		air_pocket.add_child(ap_light)
 	mech_root.add_child(air_pocket)
+
+	basin_sluice = BasinSluice.new()
+	basin_sluice.name = "BasinSluice"
+	basin_sluice.position = Vector2(3815.0, 548.0)
+	basin_sluice.z_index = 5
+	mech_root.add_child(basin_sluice)
 
 	# Zone 8 Checkpoint, SpikeHazard, Distant Beacon POI & CameraZone
 	checkpoint_2 = _add_checkpoint(mech_root, "Checkpoint_Spikes", "cp_spikes", Vector2(4085.0, 400.0))

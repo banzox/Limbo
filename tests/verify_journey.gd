@@ -120,7 +120,7 @@ func _verify() -> void:
 		"Defeat restores the last lit lantern")
 	_assert(int(stalker.get(&"behaviour")) == 0, "Respawn resets the stalker patrol")
 
-	# The second creature has a shorter tell, but crouching outside its near range stays quiet.
+	# Crouching outside the sanctuary guardian’s near range stays quiet.
 	var guardian: Node2D = current_scene.get_node("BeaconStalker") as Node2D
 	guardian.call(&"reset_state")
 	_input.call(&"set_simulated_input", Vector2.ZERO, {"crouch": true}, true)
