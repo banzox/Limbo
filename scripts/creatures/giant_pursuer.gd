@@ -28,6 +28,7 @@ var _clock: float = 0.0
 var _motion_phase: float = 0.0
 var _velocity: float = 0.0
 var _visual: GiantPursuerVisual
+var _warning_played: bool = false
 
 
 func add_encounter(entry: float, exit: float, speed: float, points: PackedVector2Array,
@@ -55,6 +56,7 @@ func reset_state() -> void:
 	resolved_count = 0
 	_motion_phase = 0.0
 	_velocity = 0.0
+	_warning_played = false
 	_enter(Phase.DORMANT)
 
 
@@ -114,6 +116,7 @@ func _physics_process(delta: float) -> void:
 			modulate.a = 1.0 - smoothstep(0.36, 1.15, _clock)
 			if _clock >= 1.15:
 				_next += 1
+				_warning_played = false
 				_enter(Phase.DORMANT)
 				return
 
@@ -148,11 +151,18 @@ func _start_next() -> void:
 	var player_x: float = target.global_position.x
 	while _next < _encounters.size() and player_x >= _encounters[_next].exit_x:
 		_next += 1
-	if _next >= _encounters.size() or player_x < _encounters[_next].entry_x:
+		_warning_played = false
+	if _next >= _encounters.size():
 		return
 	var encounter: Encounter = _encounters[_next]
+	if not _warning_played and player_x >= encounter.entry_x - 150.0:
+		_warning_played = true
+		AudioManager.play_spatial_sfx(&"colossus_roar", encounter.route.sample_baked(0.0), -11.0, 0.48)
+	if player_x < encounter.entry_x:
+		return
 	if bool(encounter.released.call()):
 		_next += 1
+		_warning_played = false
 		return
 	_distance = 0.0
 	_motion_phase = 0.0

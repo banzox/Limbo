@@ -364,7 +364,7 @@ func _build_ambience_streams() -> void:
 	_streams[&"amb_aqueduct"] = preload("res://assets/audio/aqueduct_wind.ogg")
 	_streams[&"amb_water"] = preload("res://assets/audio/basin_current.ogg")
 	_streams[&"amb_cavern_drip"] = preload("res://assets/audio/cavern_drips.ogg")
-	_streams[&"amb_tension_low"] = _gen_tension_loop(3.0, 0.34)
+	_streams[&"amb_tension_low"] = preload("res://assets/audio/pursuit_theme.ogg")
 	_streams[&"amb_score_light"] = preload("res://assets/audio/beacon_theme.ogg")
 
 

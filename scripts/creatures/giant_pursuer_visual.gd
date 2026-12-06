@@ -20,6 +20,8 @@ var _eye: Sprite2D
 var _effects: Node2D
 var _breath: float = 0.0
 var _stride_blend: float = 0.0
+var _attack_pose: float = 0.0
+var _recoil_pose: float = 0.0
 var _trap_time: float = -1.0
 var _trap_tint: Color = Color.WHITE
 var _chain: bool = false
@@ -65,10 +67,13 @@ func _add_piece(parent: Node2D, region: Rect2, anchor: Vector2, piece_scale: flo
 func update_pose(delta: float, stride: float, speed: float, attack: float, pinned: float, retreating: bool) -> void:
 	_breath += delta * 2.3
 	_stride_blend = lerpf(_stride_blend, clampf(speed / 104.0, 0.0, 1.0), 1.0 - exp(-8.0 * delta))
+	_attack_pose = lerpf(_attack_pose, attack, 1.0 - exp(-16.0 * delta))
+	_recoil_pose = lerpf(_recoil_pose, pinned, 1.0 - exp(-11.0 * delta))
 	var facing: float = -1.0 if retreating else 1.0
 	transform = Transform2D(Vector2(facing, 0.0), Vector2.DOWN, Vector2.ZERO)
-	var swipe: float = maxf(0.0, attack)
-	var windup: float = maxf(0.0, -attack)
+	var swipe: float = maxf(0.0, _attack_pose)
+	var windup: float = maxf(0.0, -_attack_pose)
+	pinned = _recoil_pose
 	var bob: float = sin(stride * 2.0) * _stride_blend * 4.0
 	_hips.position = Vector2(9.0 + swipe * 19.0 - pinned * 17.0, -108.0 + bob + swipe * 22.0 + pinned * 13.0)
 	_hips.rotation = 0.09 + sin(_breath) * 0.027 + swipe * 0.27 - windup * 0.19 - pinned * 0.19
