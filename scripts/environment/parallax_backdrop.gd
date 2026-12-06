@@ -27,6 +27,7 @@ const CROSSFADE_ENDS: Array[float] = [1580.0, 3370.0, 4240.0]
 var underwater: float = 0.0
 var journey_x: float = 0.0
 var safe_graphics: bool = false
+var recovery: bool = false
 
 var _scenery: Sprite2D
 var _scenery_crossfade: Sprite2D
@@ -56,7 +57,7 @@ func _process(delta: float) -> void:
 	var outdoor_depth: float = 1.0 - 0.91 * smoothstep(2730.0, 3420.0, journey_x)
 	_mid_far_layer.modulate.a = 0.23 * outdoor_depth
 	_mid_near_layer.modulate.a = 0.39 * outdoor_depth
-	if _quality == 0 or _motes_canvas == null or _motes.is_empty():
+	if recovery or _quality == 0 or _motes_canvas == null or _motes.is_empty():
 		return
 	_mote_phase += delta
 	for m in _motes:
@@ -155,7 +156,8 @@ func build_layers() -> void:
 		arch.position = Vector2(rx, 540.0)
 		mid_far_layer.add_child(arch)
 
-	for i in range(16):
+	var tree_step: int = 2 if recovery else 1
+	for i in range(0, 16, tree_step):
 		var tx: float = -180.0 + float(i) * 195.0 + float((i * 47) % 50)
 		var tree: Node2D = ProceduralArt.build_gnarled_tree(260.0 + float((i * 61) % 90), 10.0, mid_far_col, 100 + i)
 		tree.position = Vector2(tx, 540.0)
@@ -184,14 +186,14 @@ func build_layers() -> void:
 	_layer_nodes.append(mid_near_layer)
 	_mid_near_layer = mid_near_layer
 
-	for i in range(18):
+	for i in range(0, 18, tree_step):
 		var tx: float = -120.0 + float(i) * 178.0 + float((i * 37) % 45)
 		var h: float = 310.0 + float((i * 73) % 120)
 		var tree: Node2D = ProceduralArt.build_gnarled_tree(h, 14.0, mid_near_col, 300 + i)
 		tree.position = Vector2(tx, 620.0)
 		mid_near_layer.add_child(tree)
 
-		if i % 2 == 0:
+		if i % 2 == 0 and not recovery:
 			var vine: Node2D = ProceduralArt.build_hanging_vine(95.0, mid_near_col, sway_mat, 500 + i)
 			vine.position = Vector2(tx + 24.0, 620.0 - h * 0.74)
 			mid_near_layer.add_child(vine)
@@ -247,7 +249,7 @@ func build_layers() -> void:
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 	rng.seed = 808
 	_motes.clear()
-	for _i in range(65):
+	for _i in range(0 if recovery else 65):
 		var is_ember: bool = rng.randf() < 0.25
 		_motes.append({
 			"pos": Vector2(rng.randf_range(-200.0, level_width), rng.randf_range(40.0, 560.0)),
@@ -340,7 +342,7 @@ func _on_motes_draw() -> void:
 
 func _apply_quality(preset: int) -> void:
 	_quality = preset
-	_motes_canvas.visible = preset > 0
+	_motes_canvas.visible = preset > 0 and not recovery
 	var show_shader_fx: bool = preset >= 1
 	for fx in _shader_fx_nodes:
 		if is_instance_valid(fx):

@@ -33,6 +33,7 @@ func _ready() -> void:
 	else:
 		_pause_button = _make_button("Ⅱ", pause_game)
 		_pause_button.name = "Pause"
+		_pause_button.visible = GameManager.state == GameManager.GameState.PLAYING
 		_pause_button.tooltip_text = "Pause"
 		_pause_button.custom_minimum_size = Vector2(64.0, 56.0)
 		_pause_button.focus_mode = Control.FOCUS_NONE
@@ -49,20 +50,29 @@ func _ready() -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_PAUSED and is_instance_valid(_pause_button):
 		pause_game()
+	elif what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		_handle_back.call_deferred()
 
 
 func _input(event: InputEvent) -> void:
 	if not event.is_action_pressed(&"pause") or event.is_echo():
 		return
+	if _handle_back():
+		get_viewport().set_input_as_handled()
+
+
+func _handle_back() -> bool:
 	if page == Page.SETTINGS or page == Page.RESTART:
 		_show_page(Page.HOME if title_screen else Page.PAUSE)
 	elif page == Page.PAUSE and is_instance_valid(_root):
 		resume_game()
 	elif not title_screen and GameManager.state == GameManager.GameState.PLAYING:
 		pause_game()
+	elif page == Page.COMPLETE:
+		GameManager.open_title()
 	else:
-		return
-	get_viewport().set_input_as_handled()
+		return false
+	return true
 
 
 func pause_game() -> void:
@@ -248,8 +258,10 @@ func _build_settings(content: VBoxContainer) -> void:
 
 	_add_setting(grid, "Graphics", _make_options(["Low", "Medium", "High"], int(GameManager.quality_preset),
 		func(index: int) -> void: GameManager.set_quality_preset(index as GameManager.QualityPreset)))
-	_add_setting(grid, "Frame Rate", _make_options(["30 FPS", "60 FPS"], int(Engine.max_fps != 30),
-		func(index: int) -> void: SaveManager.set_setting("target_fps", 30 if index == 0 else 60)))
+	var frame_rate: OptionButton = _make_options(["30 FPS", "60 FPS"], int(Engine.max_fps != 30),
+		func(index: int) -> void: SaveManager.set_setting("target_fps", 30 if index == 0 else 60))
+	frame_rate.disabled = GameManager.recovery_active
+	_add_setting(grid, "Frame Rate", frame_rate)
 	for bus: String in ["master", "music", "ambience", "sfx"]:
 		var slider: HSlider = HSlider.new()
 		slider.min_value = 0.0
@@ -265,6 +277,10 @@ func _build_settings(content: VBoxContainer) -> void:
 	_add_setting(grid, "Vibration", _make_toggle("vibration"))
 	if title_screen and GameManager.has_mobile_profile():
 		_add_setting(grid, "Enhanced Mobile Effects", _make_toggle("enhanced_mobile_effects"))
+		var recovery: CheckButton = CheckButton.new()
+		recovery.button_pressed = GameManager.should_use_recovery()
+		recovery.toggled.connect(func(enabled: bool) -> void: SaveManager.set_setting("startup_recovery", enabled))
+		_add_setting(grid, "Startup Recovery", recovery)
 
 
 func _add_setting(grid: GridContainer, caption: String, field: Control) -> void:

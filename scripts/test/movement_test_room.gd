@@ -272,6 +272,7 @@ func _build_backdrop_parallax() -> void:
 		backdrop.name = "AtmosphericBackdrop"
 		backdrop.level_width = 4800.0
 		backdrop.safe_graphics = _safe_graphics
+		backdrop.recovery = GameManager.recovery_active
 		add_child(backdrop)
 
 	if not _safe_graphics:

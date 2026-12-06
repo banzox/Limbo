@@ -170,7 +170,7 @@ func is_dive_pressed() -> bool:
 
 
 func haptic_pulse(duration_ms: int = 18, amplitude: float = 0.4) -> void:
-	if DisplayServer.get_name() == "headless":
+	if DisplayServer.get_name() == "headless" or GameManager.recovery_active:
 		return
 	if SaveManager != null and not bool(SaveManager.get_setting("vibration", true)):
 		return

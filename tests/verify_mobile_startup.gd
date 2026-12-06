@@ -13,13 +13,19 @@ func _verify() -> void:
 	var game: Node = root.get_node("GameManager")
 	var save: Node = root.get_node("SaveManager")
 	var input: Node = root.get_node("InputManager")
+	root.content_scale_mode = Window.CONTENT_SCALE_MODE_VIEWPORT
+	var menu_size: Vector2i = root.content_scale_size
+	var menu_aspect: Window.ContentScaleAspect = root.content_scale_aspect
+	var prefers_recovery: bool = OS.get_cmdline_user_args().has("--expect-report")
 	save.call(&"set_save_path_for_testing", "user://verify_mobile_startup.json")
 	save.call(&"load_data")
 	save.call(&"reset_progress")
 	_assert(bool(game.call(&"uses_safe_graphics")), "Compatibility is the default Android profile")
-	if OS.get_cmdline_user_args().has("--expect-report"):
+	if prefers_recovery:
 		_assert(not String(game.get(&"startup_report")).is_empty(), "Previous interrupted startup was detected")
 		_assert(FileAccess.file_exists(ARCHIVE_PATH), "Interrupted startup survives future title launches")
+	_assert(bool(game.call(&"should_use_recovery")) == prefers_recovery,
+		"Interrupted startup automatically selects Startup Recovery")
 
 	var error: Error = change_scene_to_file("res://scenes/ui/title.tscn")
 	_assert(error == OK, "Title opens with the mobile profile")
@@ -35,7 +41,7 @@ func _verify() -> void:
 	input.call(&"set_touch_enabled", true)
 	Input.emulate_mouse_from_touch = true
 	await _tap(begin)
-	for frame: int in range(4):
+	for frame: int in range(8):
 		await process_frame
 
 	var room: Node = current_scene
@@ -44,6 +50,13 @@ func _verify() -> void:
 		_assert(false, "Begin Journey opens the world via the actual menu control")
 		await _finish()
 		return
+	_assert(bool(game.get(&"recovery_active")) == prefers_recovery, "The journey uses the chosen startup profile")
+	if prefers_recovery:
+		_assert(Engine.max_fps == 30 and root.content_scale_size == Vector2i(1152, 648)
+			and root.content_scale_aspect == Window.CONTENT_SCALE_ASPECT_KEEP, "Recovery caps draw size and frame rate")
+		var trace: String = FileAccess.get_file_as_string(REPORT_PATH)
+		_assert(trace.contains("Recovery frame rendered after audio started"),
+			"Recovery draws a frame between audio startup and enabling touch")
 	_assert(room.get_node_or_null("PostProcessLayer") == null, "Mobile compatibility skips the screen-copy effect")
 	_assert(_count_nodes(room, "PointLight2D") == 0 and _count_nodes(room, "LightOccluder2D") == 0,
 		"Mobile compatibility skips dynamic lights and shadows")
@@ -63,6 +76,16 @@ func _verify() -> void:
 		"Game movement responds as soon as the mobile room opens")
 	_assert(surface.points == initial_surface, "Offscreen water skips visual mesh updates")
 	input.call(&"clear_simulated_input")
+	root.propagate_notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
+	await process_frame
+	_assert(paused and bool(input.get(&"input_blocked")), "Android Back pauses gameplay")
+	root.propagate_notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
+	await process_frame
+	_assert(not paused and not bool(input.get(&"input_blocked")), "Android Back resumes from pause")
+	await create_timer(0.7).timeout
+	var progress: String = FileAccess.get_file_as_string(REPORT_PATH)
+	_assert(progress.contains("Gameplay running") and progress.contains("Android Back request"),
+		"Startup report marks frame progress and Android Back requests")
 	await create_timer(4.2).timeout
 	_assert(not FileAccess.file_exists(REPORT_PATH), "Successful gameplay clears the startup diagnostic")
 	if DisplayServer.get_name() != "headless":
@@ -76,6 +99,8 @@ func _verify() -> void:
 	await process_frame
 	await process_frame
 	_assert(current_scene.scene_file_path.ends_with("/title.tscn"), "The mobile room returns to the title")
+	_assert(root.content_scale_size == menu_size and root.content_scale_aspect == menu_aspect,
+		"Returning to the title restores its viewport")
 
 	save.call(&"save_checkpoint", 1, "cp_chasm", Vector2(2610.0, 180.0))
 	save.call(&"mark_collectible", 1, "tunnel")
@@ -96,7 +121,7 @@ func _verify() -> void:
 	await _tap(start_over, false)
 	_assert(not (save.call(&"get_checkpoint", 1) as Dictionary).is_empty(),
 		"Start Over keeps the previous save during touch dispatch")
-	for frame: int in range(4):
+	for frame: int in range(8):
 		await process_frame
 	boy = current_scene.get_node_or_null("Boy") as Boy
 	_assert(boy != null and absf(boy.position.x - 80.0) < 10.0,

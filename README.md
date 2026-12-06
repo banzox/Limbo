@@ -14,7 +14,9 @@ Import `project.godot` in Godot **4.4**, then press **Play**. Umbra uses GL Comp
 
 ## Android
 
-Configure the Java and Android SDK paths in Godot's editor settings and install the matching **4.4.1** export templates. Export the **Android ARM64** preset as a debug APK for sideloading or configure a release keystore for distribution. The preset includes only `arm64-v8a` and uses landscape orientation. Android starts with a compatibility profile that preserves the room, animations and controls while using simple water shading, static lighting and a fixed 720-line viewport. Enhanced Mobile Effects can be enabled from the title settings. If the process closes during startup, the game uses the compatibility profile on the next launch. **Copy Startup Report** on the title copies the interrupted journey's checkpoints and, on Android 11 or later, the latest process exit reason when available. Signing keys and APKs are ignored by Git.
+Configure the Java and Android SDK paths in Godot's editor settings and install the matching **4.4.1** export templates. Export the **Android ARM64** preset as a debug APK for sideloading or configure a release keystore and use the release template for distribution. The preset includes only `arm64-v8a` and uses landscape orientation. Android starts with simple water shading, static lighting and a 720-line viewport by default. Enhanced Mobile Effects can be enabled from the title settings.
+
+After an interrupted launch, **Startup Recovery** is selected automatically. It uses a 1152 × 648 viewport and a 30 FPS cap in the world, draws an extra frame before enabling touch, and reduces background detail. The option is available in the title settings. The Android Back gesture pauses or resumes play. **Copy Startup Report** includes startup timings, lifecycle events and the most recent Android process exit when available. Signing keys and APKs are ignored by Git.
 
 ```sh
 godot --headless --export-debug "Android ARM64" /absolute/path/Umbra.apk
