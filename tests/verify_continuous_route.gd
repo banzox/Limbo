@@ -42,6 +42,8 @@ func _run() -> void:
 	await _move_to(1058.0, {"crouch": true}, 220)
 	_assert(_boy.position.x >= 1058.0, "Crawl from the forest into the ruins")
 
+	var gate: Node = _room.get(&"counterweight") as Node
+	_assert(not bool(gate.get(&"latched")), "The counterweight starts locked")
 	# Two ledges, then use the heavy crate as a step.
 	await _move_to(1221.0)
 	await _jump(45)
@@ -54,6 +56,7 @@ func _run() -> void:
 	await _hold(Vector2.ZERO, {}, 25)
 	await _jump(45)
 	_assert(_boy.position.x > 2025.0 and _boy.position.y < 245.0, "Climb the bridge wall using the crate")
+	_assert(bool(gate.get(&"latched")), "The crate engages the bridge pressure plate")
 
 	# Cross above the first patrol and come off the ladder onto solid decking.
 	await _move_to(2214.0)

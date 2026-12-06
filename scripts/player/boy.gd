@@ -26,6 +26,8 @@ enum State {
 	DEAD,
 }
 
+var rig_lighting: bool = true
+
 const MAX_RUN_SPEED: float = 250.0
 const WALK_SPEED: float = 115.0
 const CRAWL_SPEED: float = 95.0
@@ -108,6 +110,11 @@ var _puff_pool: ObjectPool = null
 @onready var _push_ray_r: RayCast2D = $PushRayR
 @onready var _push_ray_l: RayCast2D = $PushRayL
 @onready var _detector_area: Area2D = $DetectorArea
+
+
+func _enter_tree() -> void:
+	var body_rig: BoyRig = get_node("RigRoot") as BoyRig
+	body_rig.use_eye_light = rig_lighting
 
 
 func _ready() -> void:
@@ -473,12 +480,13 @@ func _process_ledge_hang(input_vec: Vector2, jump_just_pressed: bool, crouch_pre
 	velocity = Vector2.ZERO
 	global_position = _ledge_corner + Vector2(-facing_dir * 11.0, 50.0)
 
-	if jump_just_pressed or input_vec.y < -0.45 or input_vec.x * facing_dir > 0.45:
-		_begin_mantle(_ledge_corner + Vector2(facing_dir * 14.0, -1.0))
-	elif crouch_pressed or input_vec.y > 0.55 or input_vec.x * facing_dir < -0.5:
+	var drop: bool = crouch_pressed or input_vec.y > 0.55 or input_vec.x * facing_dir < -0.5
+	if drop and not jump_just_pressed:
 		_ledge_cooldown = 0.30
 		_fall_peak_y = global_position.y
 		_set_state(State.FALL)
+	elif jump_just_pressed or input_vec.y < -0.45 or input_vec.x * facing_dir > 0.45:
+		_begin_mantle(_ledge_corner + Vector2(facing_dir * 14.0, -1.0))
 
 
 func _begin_mantle(landing: Vector2) -> void:

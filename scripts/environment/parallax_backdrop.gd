@@ -20,6 +20,7 @@ const SWAY_SHADER: Shader = preload("res://shaders/wind_sway.gdshader")
 @export var fg_col: Color = Color(0.015, 0.018, 0.025, 1.0)
 
 var underwater: float = 0.0
+var safe_graphics: bool = false
 
 var _landmarks: ColorRect
 var _landmark_material: ShaderMaterial
@@ -42,7 +43,7 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	var camera: Camera2D = get_viewport().get_camera_2d()
-	if is_instance_valid(camera):
+	if _landmarks != null and is_instance_valid(camera):
 		var center: Vector2 = camera.get_screen_center_position()
 		var span: Vector2 = get_viewport_rect().size / camera.zoom
 		_landmarks.visible = center.x + span.x * 0.5 > 1980.0
@@ -76,11 +77,13 @@ func build_layers() -> void:
 	_layer_nodes.clear()
 	_shader_fx_nodes.clear()
 
-	var sway_mat: ShaderMaterial = ShaderMaterial.new()
-	sway_mat.shader = SWAY_SHADER
-	sway_mat.set_shader_parameter("hang_down", 1.0)
-	sway_mat.set_shader_parameter("max_height", 95.0)
-	sway_mat.set_shader_parameter("sway_strength", 4.5)
+	var sway_mat: ShaderMaterial = null
+	if not safe_graphics:
+		sway_mat = ShaderMaterial.new()
+		sway_mat.shader = SWAY_SHADER
+		sway_mat.set_shader_parameter("hang_down", 1.0)
+		sway_mat.set_shader_parameter("max_height", 95.0)
+		sway_mat.set_shader_parameter("sway_strength", 4.5)
 
 	# 1. Far Sky + Moon Disc (CanvasLayer -120)
 	var sky_layer: CanvasLayer = CanvasLayer.new()
@@ -176,18 +179,19 @@ func build_layers() -> void:
 		tree.position = Vector2(tx, 540.0)
 		mid_far_layer.add_child(tree)
 
-	var fog_mat: ShaderMaterial = ShaderMaterial.new()
-	fog_mat.shader = FOG_SHADER
-	fog_mat.set_shader_parameter("fog_color", fog_col)
-	fog_mat.set_shader_parameter("density", 0.72)
-	var fog_sheet: ColorRect = ColorRect.new()
-	fog_sheet.name = "VolumetricFogSheet"
-	fog_sheet.position = Vector2(-500.0, 130.0)
-	fog_sheet.size = Vector2(3600.0, 420.0)
-	fog_sheet.material = fog_mat
-	fog_sheet.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	mid_far_layer.add_child(fog_sheet)
-	_shader_fx_nodes.append(fog_sheet)
+	if not safe_graphics:
+		var fog_mat: ShaderMaterial = ShaderMaterial.new()
+		fog_mat.shader = FOG_SHADER
+		fog_mat.set_shader_parameter("fog_color", fog_col)
+		fog_mat.set_shader_parameter("density", 0.72)
+		var fog_sheet: ColorRect = ColorRect.new()
+		fog_sheet.name = "VolumetricFogSheet"
+		fog_sheet.position = Vector2(-500.0, 130.0)
+		fog_sheet.size = Vector2(3600.0, 420.0)
+		fog_sheet.material = fog_mat
+		fog_sheet.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		mid_far_layer.add_child(fog_sheet)
+		_shader_fx_nodes.append(fog_sheet)
 
 	# 4. Mid-Near Gnarled Trees, Vines & Diagonal Volumetric God Rays
 	var mid_near_layer: ParallaxLayer = ParallaxLayer.new()
@@ -208,19 +212,20 @@ func build_layers() -> void:
 			vine.position = Vector2(tx + 24.0, 620.0 - h * 0.74)
 			mid_near_layer.add_child(vine)
 
-	for gx in [220.0, 960.0, 1680.0, 2320.0]:
-		var ray_mat: ShaderMaterial = ShaderMaterial.new()
-		ray_mat.shader = RAY_SHADER
-		ray_mat.set_shader_parameter("ray_color", Color(accent_color.r, accent_color.g, accent_color.b, 0.16))
-		ray_mat.set_shader_parameter("tilt", -0.32)
-		ray_mat.set_shader_parameter("intensity", 1.1)
-		var ray_rect: ColorRect = ColorRect.new()
-		ray_rect.position = Vector2(gx, -40.0)
-		ray_rect.size = Vector2(340.0, 560.0)
-		ray_rect.material = ray_mat
-		ray_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		mid_near_layer.add_child(ray_rect)
-		_shader_fx_nodes.append(ray_rect)
+	if not safe_graphics:
+		for gx in [220.0, 960.0, 1680.0, 2320.0]:
+			var ray_mat: ShaderMaterial = ShaderMaterial.new()
+			ray_mat.shader = RAY_SHADER
+			ray_mat.set_shader_parameter("ray_color", Color(accent_color.r, accent_color.g, accent_color.b, 0.16))
+			ray_mat.set_shader_parameter("tilt", -0.32)
+			ray_mat.set_shader_parameter("intensity", 1.1)
+			var ray_rect: ColorRect = ColorRect.new()
+			ray_rect.position = Vector2(gx, -40.0)
+			ray_rect.size = Vector2(340.0, 560.0)
+			ray_rect.material = ray_mat
+			ray_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			mid_near_layer.add_child(ray_rect)
+			_shader_fx_nodes.append(ray_rect)
 
 	# Back mist veil directly behind gameplay layer so dark foreground silhouettes pop crisply
 	var mist_grad: Gradient = Gradient.new()
@@ -247,7 +252,8 @@ func build_layers() -> void:
 	mist_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	mist_layer.add_child(mist_rect)
 
-	_build_landmarks()
+	if not safe_graphics:
+		_build_landmarks()
 
 	# 5. Drifting Spores / Atmospheric Dust Particles Layer
 	var particle_layer: ParallaxLayer = ParallaxLayer.new()
@@ -337,7 +343,8 @@ func _on_motes_draw() -> void:
 
 func _apply_quality(preset: int) -> void:
 	_quality = preset
-	_landmark_material.set_shader_parameter("detail", 0.0 if preset == 0 else 1.0)
+	if _landmark_material != null:
+		_landmark_material.set_shader_parameter("detail", 0.0 if preset == 0 else 1.0)
 	_motes_canvas.visible = preset > 0
 	var show_shader_fx: bool = preset >= 1
 	for fx in _shader_fx_nodes:

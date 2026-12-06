@@ -1,6 +1,6 @@
 # Umbra: Toward the Light
 
-Umbra is an original atmospheric 2D puzzle-platformer. Begin or continue your journey from the title screen. Cross the eight areas of the existing room, evade the stalkers, and restore the beacon. Three optional embers can be recovered along the route. Four lanterns save your position. Embers remain recovered after death or when you return to the title. The viaduct, grotto and sanctuary each have their own scenery.
+Umbra is an original atmospheric 2D puzzle-platformer. Begin or continue your journey from the title screen. Cross the eight areas of the existing room, evade the stalkers, and restore the beacon. Three optional embers can be recovered along the route. A counterweight gate on the bridge responds to the weight of the crate. Four lanterns save your position. Embers remain recovered after death or when you return to the title. The viaduct, grotto and sanctuary each have their own scenery.
 
 ## Run
 
@@ -12,7 +12,7 @@ Import `project.godot` in Godot **4.4**, then press **Play**. Umbra uses GL Comp
 
 ## Android
 
-Configure the Java and Android SDK paths in Godot's editor settings and install the matching **4.4** export templates. Export the **Android ARM64** preset as a debug APK for sideloading or configure a release keystore for distribution. The preset includes only `arm64-v8a` and uses landscape orientation. Signing keys and APKs are ignored by Git.
+Configure the Java and Android SDK paths in Godot's editor settings and install the matching **4.4** export templates. Export the **Android ARM64** preset as a debug APK for sideloading or configure a release keystore for distribution. The preset includes only `arm64-v8a` and uses landscape orientation. Android starts with a compatibility profile that preserves the room, animations and controls while using simple water shading, static lighting and a fixed 720-line viewport. Enhanced Mobile Effects can be enabled from the title settings. If the process closes during startup, the title offers a local **Copy Startup Report** button and selects the compatibility profile on the next launch. Signing keys and APKs are ignored by Git.
 
 ```sh
 godot --headless --export-debug "Android ARM64" /absolute/path/Umbra.apk
@@ -28,6 +28,7 @@ godot --headless --script res://tests/verify_phase1.gd
 godot --headless --script res://tests/verify_phase2.gd
 godot --headless --script res://tests/verify_journey.gd
 godot --headless --script res://tests/verify_continuous_route.gd
+godot --headless --script res://tests/verify_mobile_startup.gd -- --mobile-profile
 ```
 
 The suites cover the rig, movement, touch, audiovisual effects, graphics profiles, and the journey from title to beacon. The continuous route test uses movement actions throughout the room without teleporting or respawning. To capture real GL Compatibility frames, run `godot --script res://tests/verify_journey.gd -- --capture` on a desktop display. The captures are saved in the project's user data directory.

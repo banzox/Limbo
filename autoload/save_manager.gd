@@ -13,6 +13,7 @@ const DEFAULT_DATA: Dictionary = {
 		"target_fps": 60,
 		"vibration": true,
 		"camera_shake": true,
+		"enhanced_mobile_effects": false,
 		"volumes": {
 			"master": 0.9,
 			"ambience": 0.85,

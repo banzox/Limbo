@@ -21,6 +21,7 @@ var push_box: PushableBox = null
 var swing_rope: PhysicsRope = null
 var climb_ladder: ClimbableLadder = null
 var water_pool: WaterVolume = null
+var counterweight: CounterweightGate
 var checkpoint_1: Checkpoint = null
 var checkpoint_2: Checkpoint = null
 var spike_trap: SpikeHazard = null
@@ -52,20 +53,24 @@ var _beacon_runes: Array[Polygon2D] = []
 var _sway_grass_mat: ShaderMaterial = null
 var _sway_vine_mat: ShaderMaterial = null
 var _time: float = 0.0
+var _safe_graphics: bool = false
 
 
 func _ready() -> void:
-	_sway_grass_mat = ShaderMaterial.new()
-	_sway_grass_mat.shader = WIND_SWAY_SHADER
-	_sway_grass_mat.set_shader_parameter("hang_down", 0.0)
-	_sway_grass_mat.set_shader_parameter("max_height", 36.0)
-	_sway_grass_mat.set_shader_parameter("sway_strength", 4.8)
+	_safe_graphics = GameManager.uses_safe_graphics()
+	GameManager.record_startup_step("Building environment")
+	if not _safe_graphics:
+		_sway_grass_mat = ShaderMaterial.new()
+		_sway_grass_mat.shader = WIND_SWAY_SHADER
+		_sway_grass_mat.set_shader_parameter("hang_down", 0.0)
+		_sway_grass_mat.set_shader_parameter("max_height", 36.0)
+		_sway_grass_mat.set_shader_parameter("sway_strength", 4.8)
 
-	_sway_vine_mat = ShaderMaterial.new()
-	_sway_vine_mat.shader = WIND_SWAY_SHADER
-	_sway_vine_mat.set_shader_parameter("hang_down", 1.0)
-	_sway_vine_mat.set_shader_parameter("max_height", 110.0)
-	_sway_vine_mat.set_shader_parameter("sway_strength", 4.2)
+		_sway_vine_mat = ShaderMaterial.new()
+		_sway_vine_mat.shader = WIND_SWAY_SHADER
+		_sway_vine_mat.set_shader_parameter("hang_down", 1.0)
+		_sway_vine_mat.set_shader_parameter("max_height", 110.0)
+		_sway_vine_mat.set_shader_parameter("sway_strength", 4.2)
 
 	_ambient = CanvasModulate.new()
 	_ambient.name = "WorldAmbientTint"
@@ -75,6 +80,8 @@ func _ready() -> void:
 	_build_backdrop_parallax()
 	_build_world_geometry()
 	_build_environment_props()
+	_build_ruin_landmarks()
+	GameManager.record_startup_step("Building gameplay")
 	_build_mechanics()
 	_spawn_player_and_camera()
 	_build_hud()
@@ -85,8 +92,10 @@ func _ready() -> void:
 	_menu.name = "JourneyMenu"
 	add_child(_menu)
 
-	InputManager.set_input_blocked(false)
+	GameManager.record_startup_step("Starting audio and touch input")
 	AudioManager.start_level_ambience("forest")
+	InputManager.set_input_blocked(false)
+	GameManager.begin_startup_check()
 
 
 func _restore_journey() -> void:
@@ -102,6 +111,7 @@ func _restore_journey() -> void:
 	for marker: Checkpoint in _checkpoints:
 		if marker.checkpoint_id == String(saved.get("id", "")):
 			marker.activate(true)
+			counterweight.reset_state()
 			boy.respawn_at(marker.global_position)
 			camera.snap_to_target()
 			return
@@ -179,7 +189,8 @@ func _on_beacon_arrival(body: Node2D) -> void:
 	boy.set_physics_process(false)
 	AudioManager.play_sfx(&"checkpoint", 0.0, -2.0, 0.8)
 	var ignition: Tween = create_tween().set_parallel(true)
-	ignition.tween_property(_beacon_light, "energy", 2.3, 0.55)
+	if _beacon_light != null:
+		ignition.tween_property(_beacon_light, "energy", 2.3, 0.55)
 	ignition.tween_property(_beacon_glow, "modulate", Color(1.0, 0.91, 0.73, 1.0), 0.55)
 	ignition.finished.connect(func() -> void: _menu.show_completion(_embers.size(), EMBERS.size()))
 
@@ -216,7 +227,8 @@ func _process(delta: float) -> void:
 
 		var wet: float = 1.0 if boy.state == Boy.State.SWIM_DIVE else 0.0
 		_underwater = lerpf(_underwater, wet, 1.0 - exp(-4.5 * delta))
-		post_process.set_underwater(_underwater)
+		if post_process != null:
+			post_process.set_underwater(_underwater)
 		backdrop.underwater = _underwater
 		var warm: float = smoothstep(4100.0, 4496.0, bx)
 		var pool: float = smoothstep(3160.0, 3450.0, bx) * (1.0 - smoothstep(3970.0, 4130.0, bx))
@@ -248,10 +260,11 @@ func _build_backdrop_parallax() -> void:
 	if backdrop != null:
 		backdrop.name = "AtmosphericBackdrop"
 		backdrop.level_width = 4800.0
+		backdrop.safe_graphics = _safe_graphics
 		add_child(backdrop)
 
-	post_process = POST_PROCESS_SCENE.instantiate() as PostProcessLayer
-	if post_process != null:
+	if not _safe_graphics:
+		post_process = POST_PROCESS_SCENE.instantiate() as PostProcessLayer
 		post_process.name = "PostProcessLayer"
 		add_child(post_process)
 
@@ -477,6 +490,45 @@ func _build_environment_props() -> void:
 		props_root.add_child(crystal)
 
 
+func _build_ruin_landmarks() -> void:
+	var ruins: Node2D = Node2D.new()
+	ruins.name = "RuinLandmarks"
+	ruins.z_index = -6
+	add_child(ruins)
+
+	for index: int in range(5):
+		var arch: Node2D = ProceduralArt.build_ruin_arch(155.0, 252.0 + index * 10.0, Color("#1e3136"))
+		arch.position = Vector2(2295.0 + index * 172.0, 444.0)
+		ruins.add_child(arch)
+
+	var cavern: Polygon2D = Polygon2D.new()
+	cavern.color = Color("#15262f")
+	cavern.polygon = PackedVector2Array([
+		Vector2(3240, 88), Vector2(3405, -112), Vector2(3970, -110), Vector2(4150, 102),
+		Vector2(4045, 188), Vector2(3990, 134), Vector2(3948, 203), Vector2(3860, 127),
+		Vector2(3808, 208), Vector2(3738, 98), Vector2(3655, 166), Vector2(3576, 83),
+		Vector2(3492, 211), Vector2(3408, 139), Vector2(3330, 226),
+	])
+	ruins.add_child(cavern)
+
+	for index: int in range(3):
+		var pillar: Node2D = Node2D.new()
+		pillar.position = Vector2(4325.0 + index * 103.0, 402.0)
+		ruins.add_child(pillar)
+		var stone: Polygon2D = Polygon2D.new()
+		stone.color = Color("#322c29")
+		stone.polygon = PackedVector2Array([
+			Vector2(-25, 0), Vector2(-19, -22), Vector2(-13, -181),
+			Vector2(3, -204), Vector2(19, -181), Vector2(19, -24), Vector2(27, 0),
+		])
+		pillar.add_child(stone)
+		var trim: Line2D = Line2D.new()
+		trim.width = 2.0
+		trim.default_color = Color("#665247")
+		trim.points = PackedVector2Array([Vector2(15, -27), Vector2(14, -179), Vector2(3, -196)])
+		pillar.add_child(trim)
+
+
 func _build_mechanics() -> void:
 	var mech_root: Node2D = Node2D.new()
 	mech_root.name = "Mechanics"
@@ -519,6 +571,12 @@ func _build_mechanics() -> void:
 	push_box.position = Vector2(1785.0, 369.0)
 	mech_root.add_child(push_box)
 
+	counterweight = CounterweightGate.new()
+	counterweight.name = "BridgeCounterweight"
+	counterweight.crate = push_box
+	counterweight.position = Vector2(1976.0, 400.0)
+	mech_root.add_child(counterweight)
+
 	# Zone 5 ClimbableLadder up to viaduct
 	climb_ladder = LADDER_SCENE.instantiate() as ClimbableLadder
 	climb_ladder.name = "Zone5_ViaductLadder"
@@ -547,6 +605,7 @@ func _build_mechanics() -> void:
 	# Zone 7 WaterVolume + submerged AirPocket + Underwater acoustic & ambient water source
 	water_pool = WATER_SCENE.instantiate() as WaterVolume
 	water_pool.name = "Zone7_WaterPool"
+	water_pool.safe_graphics = _safe_graphics
 	water_pool.water_size = Vector2(730.0, 210.0)
 	water_pool.position = Vector2(3680.0, 410.0)
 	mech_root.add_child(water_pool)
@@ -590,16 +649,19 @@ func _build_mechanics() -> void:
 		ap_pts.append(Vector2(cos(a), sin(a)) * 18.0)
 	ap_vis.polygon = ap_pts
 	air_pocket.add_child(ap_vis)
-	var ap_light: PointLight2D = PointLight2D.new()
-	ap_light.name = "AirPocketLight"
-	ap_light.texture = ProceduralArt.make_radial_light_texture(160, 2.0)
-	ap_light.texture_scale = 2.0
-	ap_light.color = Color(0.54, 0.86, 1.0, 1.0)
-	ap_light.energy = 0.88
-	ap_light.shadow_enabled = false
-	ap_light.range_z_min = -64
-	ap_light.range_z_max = 64
-	air_pocket.add_child(ap_light)
+	if _safe_graphics:
+		air_pocket.add_child(ProceduralArt.build_additive_glow_sprite(64.0, Color(0.38, 0.76, 0.88, 0.52)))
+	else:
+		var ap_light: PointLight2D = PointLight2D.new()
+		ap_light.name = "AirPocketLight"
+		ap_light.texture = ProceduralArt.make_radial_light_texture(160, 2.0)
+		ap_light.texture_scale = 2.0
+		ap_light.color = Color(0.54, 0.86, 1.0, 1.0)
+		ap_light.energy = 0.88
+		ap_light.shadow_enabled = false
+		ap_light.range_z_min = -64
+		ap_light.range_z_max = 64
+		air_pocket.add_child(ap_light)
 	mech_root.add_child(air_pocket)
 
 	# Zone 8 Checkpoint, SpikeHazard, Distant Beacon POI & CameraZone
@@ -634,6 +696,7 @@ func _add_checkpoint(parent: Node2D, marker_name: String, id: String, point: Vec
 	var marker: Checkpoint = CHECKPOINT_SCENE.instantiate() as Checkpoint
 	marker.name = marker_name
 	marker.checkpoint_id = id
+	marker.use_light = not _safe_graphics
 	marker.position = point
 	_checkpoints.append(marker)
 	parent.add_child(marker)
@@ -644,6 +707,7 @@ func _spawn_player_and_camera() -> void:
 	boy = BOY_SCENE.instantiate() as Boy
 	boy.name = "Boy"
 	boy.position = SPAWN
+	boy.rig_lighting = not _safe_graphics
 	add_child(boy)
 
 	camera = CAMERA_SCENE.instantiate() as CinematicCamera
@@ -742,7 +806,7 @@ func _add_solid_poly(parent_node: Node2D, node_name: String, pts: PackedVector2A
 		body.add_child(lip)
 		_add_surface_striations(body, a, b, stone, surf == SurfaceTag.SurfaceType.WOOD, i)
 
-	if node_name in [
+	if not _safe_graphics and node_name in [
 		"Zone2_TunnelCeiling", "Zone3_LedgeA", "Zone3_LedgeB",
 		"Zone4_HighWall", "Zone5_ViaductDeck", "Zone6_FarPlatform",
 		"Zone7_UnderwaterArch", "LeftBoundary", "RightBoundary",
@@ -812,6 +876,9 @@ func _add_lantern_prop(parent_node: Node2D, base_pos: Vector2) -> void:
 	flame_dot.polygon = dot_pts
 	parent_node.add_child(flame_dot)
 
+	if _safe_graphics:
+		return
+
 	var lantern_light: PointLight2D = PointLight2D.new()
 	lantern_light.name = "LanternLight"
 	lantern_light.position = base_pos + Vector2(8.0, -50.0)
@@ -828,20 +895,21 @@ func _add_lantern_prop(parent_node: Node2D, base_pos: Vector2) -> void:
 
 func _build_distant_beacon(parent_node: Node2D, base_pos: Vector2) -> void:
 	# Volumetric diagonal god ray illuminating the distant sanctuary monolith
-	var ray_mat: ShaderMaterial = ShaderMaterial.new()
-	ray_mat.shader = GOD_RAYS_SHADER
-	ray_mat.set_shader_parameter("ray_color", Color(1.0, 0.88, 0.64, 0.24))
-	ray_mat.set_shader_parameter("tilt", -0.28)
-	ray_mat.set_shader_parameter("ray_density", 7.0)
-	ray_mat.set_shader_parameter("intensity", 1.25)
-	var ray_rect: ColorRect = ColorRect.new()
-	ray_rect.name = "BeaconGodRay"
-	ray_rect.position = base_pos + Vector2(-210.0, -440.0)
-	ray_rect.size = Vector2(380.0, 445.0)
-	ray_rect.z_index = 2
-	ray_rect.material = ray_mat
-	ray_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	parent_node.add_child(ray_rect)
+	if not _safe_graphics:
+		var ray_mat: ShaderMaterial = ShaderMaterial.new()
+		ray_mat.shader = GOD_RAYS_SHADER
+		ray_mat.set_shader_parameter("ray_color", Color(1.0, 0.88, 0.64, 0.24))
+		ray_mat.set_shader_parameter("tilt", -0.28)
+		ray_mat.set_shader_parameter("ray_density", 7.0)
+		ray_mat.set_shader_parameter("intensity", 1.25)
+		var ray_rect: ColorRect = ColorRect.new()
+		ray_rect.name = "BeaconGodRay"
+		ray_rect.position = base_pos + Vector2(-210.0, -440.0)
+		ray_rect.size = Vector2(380.0, 445.0)
+		ray_rect.z_index = 2
+		ray_rect.material = ray_mat
+		ray_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		parent_node.add_child(ray_rect)
 
 	var monolith: Polygon2D = Polygon2D.new()
 	monolith.position = base_pos
@@ -891,18 +959,19 @@ func _build_distant_beacon(parent_node: Node2D, base_pos: Vector2) -> void:
 	core.polygon = cpts
 	parent_node.add_child(core)
 
-	_beacon_light = PointLight2D.new()
-	_beacon_light.name = "BeaconPointLight"
-	_beacon_light.position = base_pos + Vector2(0.0, -128.0)
-	_beacon_light.texture = ProceduralArt.make_radial_light_texture(256, 1.9)
-	_beacon_light.texture_scale = 4.2
-	_beacon_light.color = Color(1.0, 0.90, 0.68, 1.0)
-	_beacon_light.energy = 0.78
-	_beacon_light.range_z_min = -64
-	_beacon_light.range_z_max = 64
-	_beacon_light.add_to_group(&"quality_shadow_lights")
-	_beacon_light.shadow_filter = PointLight2D.SHADOW_FILTER_PCF5
-	parent_node.add_child(_beacon_light)
+	if not _safe_graphics:
+		_beacon_light = PointLight2D.new()
+		_beacon_light.name = "BeaconPointLight"
+		_beacon_light.position = base_pos + Vector2(0.0, -128.0)
+		_beacon_light.texture = ProceduralArt.make_radial_light_texture(256, 1.9)
+		_beacon_light.texture_scale = 4.2
+		_beacon_light.color = Color(1.0, 0.90, 0.68, 1.0)
+		_beacon_light.energy = 0.78
+		_beacon_light.range_z_min = -64
+		_beacon_light.range_z_max = 64
+		_beacon_light.add_to_group(&"quality_shadow_lights")
+		_beacon_light.shadow_filter = PointLight2D.SHADOW_FILTER_PCF5
+		parent_node.add_child(_beacon_light)
 
 	var poi: POIMarker = POIMarker.new()
 	poi.name = "DistantLightPOI"

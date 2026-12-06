@@ -148,12 +148,30 @@ func _build_home() -> void:
 	var has_progress: bool = has_checkpoint or has_embers
 	var finished: bool = SaveManager.is_level_completed(GameManager.JOURNEY_ID)
 	if has_progress and not finished:
-		_add_action(content, "Continue", func() -> void: GameManager.open_journey(true))
+		_add_action(content, "Continue", _open_journey.bind(true))
 	if has_progress or finished:
 		_add_action(content, "New Journey", _show_page.bind(Page.RESTART))
 	else:
-		_add_action(content, "Begin Journey", func() -> void: GameManager.open_journey(false))
+		_add_action(content, "Begin Journey", _open_journey.bind(false))
 	_add_action(content, "Settings", _show_page.bind(Page.SETTINGS))
+	if not GameManager.journey_error.is_empty():
+		content.add_child(_make_label(GameManager.journey_error, 20, GOLD))
+	if not GameManager.startup_report.is_empty():
+		var report_button: Button = _make_button("Copy Startup Report", _copy_startup_report)
+		content.add_child(report_button)
+
+
+func _copy_startup_report() -> void:
+	DisplayServer.clipboard_set(GameManager.startup_report)
+	var button: Button = _root.find_child("CopyStartupReport", true, false) as Button
+	if button != null:
+		button.text = "Report Copied"
+
+
+func _open_journey(continue_saved: bool) -> void:
+	GameManager.open_journey(continue_saved)
+	if not GameManager.journey_error.is_empty():
+		_show_page(Page.HOME)
 
 
 func _build_dialog(next_page: Page) -> void:
@@ -213,6 +231,8 @@ func _build_settings(content: VBoxContainer) -> void:
 		_add_setting(grid, label, slider)
 	_add_setting(grid, "Camera Shake", _make_toggle("camera_shake"))
 	_add_setting(grid, "Vibration", _make_toggle("vibration"))
+	if title_screen and GameManager.has_mobile_profile():
+		_add_setting(grid, "Enhanced Mobile Effects", _make_toggle("enhanced_mobile_effects"))
 
 
 func _add_setting(grid: GridContainer, caption: String, field: Control) -> void:
@@ -238,7 +258,7 @@ func _make_options(options: Array[String], selected: int, callback: Callable) ->
 
 func _make_toggle(key: String) -> CheckButton:
 	var check: CheckButton = CheckButton.new()
-	check.button_pressed = bool(SaveManager.get_setting(key, true))
+	check.button_pressed = bool(SaveManager.get_setting(key))
 	check.toggled.connect(func(enabled: bool) -> void: SaveManager.set_setting(key, enabled))
 	return check
 
@@ -258,7 +278,7 @@ func _save_slider_values() -> void:
 
 func _restart_journey() -> void:
 	SaveManager.reset_progress()
-	GameManager.open_journey(false)
+	_open_journey(false)
 
 
 func _remove_page() -> void:

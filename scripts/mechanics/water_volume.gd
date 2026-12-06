@@ -9,6 +9,8 @@ extends Area2D
 @export var surface_rim_color: Color = Color(0.68, 0.82, 0.94, 0.58)
 @export var buoyancy_strength: float = 1950.0
 
+var safe_graphics: bool = false
+
 var _wave_heights: PackedFloat32Array = PackedFloat32Array()
 var _wave_velocities: PackedFloat32Array = PackedFloat32Array()
 var _column_count: int = 24
@@ -176,10 +178,9 @@ func _rebuild_water() -> void:
 		add_child(_fill_poly)
 	_fill_poly.color = water_tint
 	_fill_poly.z_index = 1
-	var water_shader: Shader = load("res://shaders/water.gdshader") as Shader
-	if water_shader != null:
+	if not safe_graphics:
 		var mat: ShaderMaterial = ShaderMaterial.new()
-		mat.shader = water_shader
+		mat.shader = preload("res://shaders/water.gdshader")
 		mat.set_shader_parameter("shallow_color", water_tint)
 		mat.set_shader_parameter("deep_color", Color(water_tint.r * 0.42, water_tint.g * 0.48, water_tint.b * 0.58, minf(0.92, water_tint.a + 0.24)))
 		mat.set_shader_parameter("rim_color", surface_rim_color)
@@ -203,7 +204,6 @@ func _update_water_polygon() -> void:
 	if _fill_poly == null or _surface_line == null or _wave_heights.is_empty():
 		return
 	var hw: float = water_size.x * 0.5
-	var w_safe: float = maxf(1.0, water_size.x)
 	var h_safe: float = maxf(1.0, water_size.y)
 	var top_pts: PackedVector2Array = PackedVector2Array()
 	var poly_pts: PackedVector2Array = PackedVector2Array()
@@ -221,4 +221,16 @@ func _update_water_polygon() -> void:
 	uv_pts.append(Vector2(0.0, 1.0))
 	_surface_line.points = top_pts
 	_fill_poly.polygon = poly_pts
-	_fill_poly.uv = uv_pts
+	if safe_graphics:
+		var colors: PackedColorArray = PackedColorArray()
+		var shallow: Color = water_tint.lightened(0.16)
+		shallow.a = 0.57
+		var deep: Color = water_tint.darkened(0.27)
+		deep.a = 0.82
+		colors.resize(poly_pts.size())
+		colors.fill(shallow)
+		colors[colors.size() - 1] = deep
+		colors[colors.size() - 2] = deep
+		_fill_poly.vertex_colors = colors
+	else:
+		_fill_poly.uv = uv_pts

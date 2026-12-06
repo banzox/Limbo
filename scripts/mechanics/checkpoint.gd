@@ -6,6 +6,7 @@ extends Area2D
 @export var checkpoint_id: String = "cp_0"
 
 var activated: bool = false
+var use_light: bool = true
 var _flame_core: Polygon2D = null
 var _flame_halo: Node2D = null
 var _point_light: PointLight2D = null
@@ -166,6 +167,9 @@ func _build_visuals() -> void:
 	])
 	_flame_core.visible = activated
 	vis.add_child(_flame_core)
+
+	if not use_light:
+		return
 
 	_point_light = PointLight2D.new()
 	_point_light.name = "LanternLight"

@@ -13,10 +13,11 @@ const FOOT_SOLE_OFFSET: float = 3.0
 
 const SILHOUETTE_FRONT: Color = Color(0.025, 0.028, 0.035, 1.0)
 const SILHOUETTE_BACK: Color = Color(0.095, 0.11, 0.14, 1.0)
-const SCARF_COLOR: Color = Color("#59403c")
+const SCARF_COLOR: Color = Color("#7c5445")
 const EYE_COLOR: Color = Color(0.95, 0.97, 1.0, 1.0)
 
 var facing_dir: float = 1.0
+var use_eye_light: bool = true
 
 var skeleton: Skeleton2D = null
 var bone_pelvis: Bone2D = null
@@ -59,6 +60,7 @@ var _hair_anchors: Array[Vector2] = [
 ]
 var _scarf_line: Line2D = null
 var _scarf_points: Array[Vector2] = []
+var _scarf_previous: Array[Vector2] = []
 
 var _foot_ray_l: RayCast2D = null
 var _foot_ray_r: RayCast2D = null
@@ -109,6 +111,7 @@ func reset_rig(spawn_world_pos: Vector2) -> void:
 	_hand_ik_blend = 0.0
 	for i in range(_scarf_points.size()):
 		_scarf_points[i] = spawn_world_pos + Vector2(-float(i) * 4.5 * facing_dir, -45.0 + float(i) * 1.5)
+		_scarf_previous[i] = _scarf_points[i]
 
 
 func set_hand_ik_targets(left_world: Vector2, right_world: Vector2, enabled: bool) -> void:
@@ -453,16 +456,18 @@ func _update_scarf(delta: float, vel: Vector2) -> void:
 		return
 	var anchor_world: Vector2 = bone_chest.to_global(Vector2(-2.0, -7.0))
 	_scarf_points[0] = anchor_world
-	var wind: Vector2 = Vector2(-facing_dir * 42.0 - vel.x * 0.18, 28.0 - vel.y * 0.08)
-	var seg_len: float = 4.8
-	for i in range(1, _scarf_points.size()):
-		var cur: Vector2 = _scarf_points[i] + wind * delta
-		var prev: Vector2 = _scarf_points[i - 1]
-		var diff: Vector2 = cur - prev
-		var dist: float = diff.length()
-		if dist > 0.001:
-			cur = prev + diff / dist * seg_len
-		_scarf_points[i] = cur
+	var breeze: float = sin(_cloak_time * 5.0) * 120.0
+	var wind: Vector2 = Vector2(-facing_dir * (178.0 + absf(vel.x) * 1.8) + breeze, 240.0 - vel.y * 0.23)
+	for index: int in range(1, _scarf_points.size()):
+		var point: Vector2 = _scarf_points[index]
+		var momentum: Vector2 = (point - _scarf_previous[index]) * 0.84
+		_scarf_previous[index] = point
+		_scarf_points[index] = point + momentum + wind * delta * delta
+	for pass_index: int in range(2):
+		for index: int in range(1, _scarf_points.size()):
+			var parent_point: Vector2 = _scarf_points[index - 1]
+			var offset: Vector2 = _scarf_points[index] - parent_point
+			_scarf_points[index] = parent_point + offset.normalized() * 5.1
 
 	var local_pts: PackedVector2Array = PackedVector2Array()
 	for p in _scarf_points:
@@ -525,7 +530,8 @@ func _build_foot_rays() -> void:
 func _init_scarf() -> void:
 	_scarf_line = Line2D.new()
 	_scarf_line.name = "ScarfTail"
-	_scarf_line.width = 4.2
+	_scarf_line.width = 5.2
+	_scarf_line.antialiased = true
 	_scarf_line.default_color = SCARF_COLOR.darkened(0.32)
 	_scarf_line.begin_cap_mode = Line2D.LINE_CAP_ROUND
 	_scarf_line.end_cap_mode = Line2D.LINE_CAP_ROUND
@@ -537,8 +543,10 @@ func _init_scarf() -> void:
 	add_child(_scarf_line)
 
 	_scarf_points.clear()
-	for i in range(5):
-		_scarf_points.append(global_position + Vector2(-float(i) * 4.5, -45.0))
+	for i in range(6):
+		var point: Vector2 = global_position + Vector2(-float(i) * 4.5, -45.0)
+		_scarf_points.append(point)
+		_scarf_previous.append(point)
 
 
 func _build_skeleton() -> void:
@@ -601,6 +609,10 @@ func _build_skeleton() -> void:
 		Vector2(6.4, -0.2), Vector2(4.4, 2.6), Vector2(-5.0, 2.8),
 	]))
 	collar.z_index = 4
+	var clasp: Polygon2D = _attach_poly(bone_neck, Color("#bc9a73"), PackedVector2Array([
+		Vector2(3.3, -1.1), Vector2(4.6, -2.1), Vector2(5.9, -0.9), Vector2(4.6, 0.7),
+	]))
+	clasp.z_index = 5
 
 	# Expressive head silhouette + tousled hair tufts + glowing soulful eyes
 	var head_poly: Polygon2D = _attach_poly(bone_head, SILHOUETTE_FRONT, PackedVector2Array([
@@ -646,17 +658,18 @@ func _build_skeleton() -> void:
 	head_poly.add_child(_eye_l)
 	head_poly.add_child(_eye_r)
 
-	_eye_light = PointLight2D.new()
-	_eye_light.name = "BoyEyeGlow"
-	_eye_light.position = Vector2(5.0, -0.8)
-	_eye_light.texture = ProceduralArt.make_radial_light_texture(128, 2.1)
-	_eye_light.texture_scale = 1.65
-	_eye_light.color = Color(0.84, 0.91, 1.0, 1.0)
-	_eye_light.energy = 0.56
-	_eye_light.shadow_enabled = false
-	_eye_light.range_z_min = -64
-	_eye_light.range_z_max = 64
-	head_poly.add_child(_eye_light)
+	if use_eye_light:
+		_eye_light = PointLight2D.new()
+		_eye_light.name = "BoyEyeGlow"
+		_eye_light.position = Vector2(5.0, -0.8)
+		_eye_light.texture = ProceduralArt.make_radial_light_texture(128, 2.1)
+		_eye_light.texture_scale = 1.65
+		_eye_light.color = Color(0.84, 0.91, 1.0, 1.0)
+		_eye_light.energy = 0.56
+		_eye_light.shadow_enabled = false
+		_eye_light.range_z_min = -64
+		_eye_light.range_z_max = 64
+		head_poly.add_child(_eye_light)
 
 	# Limbs
 	_attach_poly(bone_upper_arm_r, SILHOUETTE_BACK, _limb_poly(2.8, UPPER_ARM_LEN))
