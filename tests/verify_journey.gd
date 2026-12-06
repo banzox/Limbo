@@ -69,7 +69,7 @@ func _verify() -> void:
 		"Standing touch inputs are cleared when reopening the game")
 	_input.call(&"set_touch_enabled", false)
 
-	boy.respawn_at(Vector2(974.0, 395.0))
+	boy.respawn_at(Vector2(1101.0, 330.0))
 	await _physics(7)
 	_assert((_save.call(&"get_collectibles", JOURNEY_ID) as Array).has("tunnel"), "A room ember is collected and stored")
 	boy.respawn_at(Vector2(2610.0, 179.0))

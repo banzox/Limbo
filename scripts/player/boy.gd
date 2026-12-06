@@ -36,8 +36,8 @@ const SWIM_SPEED: float = 160.0
 const LADDER_SPEED: float = 135.0
 const ROPE_CLIMB_SPEED: float = 110.0
 
-const GROUND_ACCEL: float = 1400.0
-const GROUND_DECEL: float = 1650.0
+const GROUND_ACCEL: float = 1575.0
+const GROUND_DECEL: float = 1850.0
 const AIR_ACCEL: float = 920.0
 const AIR_DECEL: float = 260.0
 const AIR_TURN_ACCEL: float = 1220.0
@@ -49,7 +49,7 @@ const LETHAL_FALL_SPEED: float = 790.0
 const LETHAL_FALL_DROP: float = 520.0
 
 const COYOTE_TIME: float = 0.12
-const JUMP_BUFFER_TIME: float = 0.12
+const JUMP_BUFFER_TIME: float = 0.14
 const MAX_OXYGEN: float = 18.0
 const SWIM_ENTRY_DEPTH: float = 50.0
 const SWIM_ESCAPE_GRACE: float = 0.40
@@ -641,7 +641,7 @@ func _process_rope_swing(delta: float, input_vec: Vector2, jump_just_pressed: bo
 	if jump_just_pressed:
 		_jump_buffer_timer = 0.0
 		var seg_vel: Vector2 = _grabbed_rope.get_segment_velocity(_rope_seg_idx)
-		velocity = Vector2(seg_vel.x * 1.15 + input_vec.x * 95.0, minf(seg_vel.y * 0.5, 0.0) - 385.0)
+		velocity = Vector2(seg_vel.x * 1.15 + input_vec.x * 107.0, minf(seg_vel.y * 0.5, 0.0) - 390.0)
 		_grabbed_rope = null
 		_rope_cooldown = 0.36
 		var am: Node = get_node_or_null("/root/AudioManager")
@@ -922,7 +922,7 @@ func _find_nearby_rope() -> Dictionary:
 				if owner_node is PhysicsRope:
 					var rope: PhysicsRope = owner_node as PhysicsRope
 					var hit: Dictionary = rope.find_closest_segment(chest_pos)
-					if float(hit.get("distance", INF)) <= 44.0:
+					if float(hit.get("distance", INF)) <= 49.0:
 						hit["rope"] = rope
 						return hit
 	return {}

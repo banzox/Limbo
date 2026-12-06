@@ -7,6 +7,17 @@ extends Area2D
 @export var spike_height: float = 24.0
 @export var death_cause: StringName = &"spike"
 
+const WHEEL_CYCLE: float = 4.5
+const WHEEL: Vector2 = Vector2(-115.0, -90.0)
+const BRONZE: Color = Color("#bd9b6e")
+
+var sluice: BasinSluice
+var player: Boy
+
+var _clock: float = 0.0
+var _deadly: bool = true
+var _visual: Node2D
+
 
 func _ready() -> void:
 	collision_layer = 128
@@ -15,11 +26,73 @@ func _ready() -> void:
 	monitorable = false
 	body_entered.connect(_on_body_entered)
 	_rebuild_spikes()
+	if sluice != null:
+		add_to_group(&"resettable")
+
+
+func reset_state() -> void:
+	_clock = 0.0
+	_deadly = true
+	_visual.position.y = 0.0
+	queue_redraw()
+
+
+func is_extended() -> bool:
+	return _deadly
+
+
+func _physics_process(delta: float) -> void:
+	if sluice == null or not sluice.latched or GameManager.state != GameManager.GameState.PLAYING:
+		return
+	if not is_instance_valid(player) or absf(player.global_position.x - global_position.x) > 380.0:
+		return
+	var previous_phase: float = fposmod(_clock, WHEEL_CYCLE)
+	_clock = fposmod(_clock + delta, WHEEL_CYCLE)
+	var extension: float = 1.0 - smoothstep(0.82, 1.20, _clock) + smoothstep(3.77, 4.14, _clock)
+	_visual.position.y = 27.0 * (1.0 - extension)
+	var was_deadly: bool = _deadly
+	_deadly = extension > 0.21
+	if _deadly and not was_deadly:
+		for body: Node2D in get_overlapping_bodies():
+			_on_body_entered(body)
+	if _clock < previous_phase or (_clock >= 3.50 and previous_phase < 3.50):
+		AudioManager.play_spatial_sfx(&"wheel_tick", global_position + WHEEL, -4.0)
+	queue_redraw()
 
 
 func _on_body_entered(body: Node2D) -> void:
-	if body.is_in_group(&"player") and body.has_method(&"die"):
-		body.call(&"die", death_cause, Vector2(-55.0, -230.0))
+	if _deadly and body is Boy:
+		(body as Boy).die(death_cause, Vector2(-55.0, -230.0))
+
+
+func _draw() -> void:
+	if sluice == null:
+		return
+	var wheel_color: Color = BRONZE if sluice.latched else BRONZE.darkened(0.52)
+	for foot: Vector2 in [Vector2(-145.0, -3.0), Vector2(-79.0, -3.0)]:
+		draw_line(WHEEL + Vector2(0.0, 9.0), foot, Color("#1d2c2e"), 8.0, true)
+		draw_line(foot - Vector2(8.0, 0.0), foot + Vector2(8.0, 0.0), wheel_color.darkened(0.29), 3.0, true)
+	draw_polyline(PackedVector2Array([
+		Vector2(-216, -104), WHEEL + Vector2(-42, -14), WHEEL + Vector2(-32, 29),
+	]), Color("#394c46"), 7.0, true)
+	if sluice.latched:
+		for index: int in range(4):
+			var drop: float = fposmod(_clock * 1.8 + float(index) * 0.25, 1.0)
+			var point: Vector2 = WHEEL + Vector2(-63.0 + drop * 40.0, -19.0 + drop * drop * 36.0)
+			draw_line(point, point + Vector2(3.0, 5.0), Color("#a2d6ca"), 2.3, true)
+	draw_circle(WHEEL, 33.0, Color("#1c2b2d"), true, -1.0, true)
+	draw_arc(WHEEL, 30.0, 0.0, TAU, 32, wheel_color, 4.0, true)
+	for index: int in range(8):
+		var spoke: Vector2 = Vector2.from_angle(TAU * (float(index) / 8.0 + _clock / WHEEL_CYCLE))
+		draw_line(WHEEL + spoke * 7.0, WHEEL + spoke * 34.0, wheel_color.darkened(0.17), 3.7, true)
+	draw_circle(WHEEL, 7.0, wheel_color, true, -1.0, true)
+	draw_polyline(PackedVector2Array([
+		WHEEL, WHEEL + Vector2(30, 67), Vector2(-hazard_width / 2.0, -10.0), Vector2(hazard_width / 2.0, -10.0),
+	]), wheel_color.darkened(0.40), 2.6, true)
+	var hint: Color = wheel_color if _deadly or _clock > 3.50 else Color("#98bdb3")
+	for side: float in [-1.0, 1.0]:
+		var mark: Vector2 = Vector2(side * (hazard_width / 2.0 + 7.0), -7.0)
+		draw_circle(mark, 4.5, hint, true, -1.0, true)
 
 
 func _rebuild_spikes() -> void:
@@ -38,6 +111,7 @@ func _rebuild_spikes() -> void:
 		vis = Node2D.new()
 		vis.name = "Visual"
 		add_child(vis)
+	_visual = vis
 	for c in vis.get_children():
 		c.queue_free()
 

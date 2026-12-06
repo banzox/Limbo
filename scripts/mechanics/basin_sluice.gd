@@ -8,6 +8,9 @@ const GRATE_SIZE: Vector2 = Vector2(22.0, 202.0)
 const TRAVEL: float = 204.0
 const OPEN_TIME: float = 0.78
 const REACH: float = 51.0
+const REAR_TOP: Vector2 = Vector2(-105.0, -62.0)
+const REAR_TRAVEL: float = 120.0
+const REAR_SECONDS: float = 0.30
 const STEEL: Color = Color("#20353a")
 const SIGNAL_LOW: Color = Color("#69858a")
 const SIGNAL_HIGH: Color = Color("#baf4df")
@@ -19,6 +22,8 @@ var _clock: float = 0.0
 var _near_valve: bool = false
 var _gate: AnimatableBody2D
 var _shape: CollisionShape2D
+var _rear: AnimatableBody2D
+var _rear_drop: float = 0.0
 
 
 func _ready() -> void:
@@ -37,29 +42,54 @@ func _ready() -> void:
 	_gate.add_child(_shape)
 	add_child(_gate)
 
+	_rear = AnimatableBody2D.new()
+	_rear.name = "RearGrate"
+	_rear.collision_layer = 1
+	_rear.collision_mask = 0
+	var rear_shape: CollisionShape2D = CollisionShape2D.new()
+	var rear_rectangle: RectangleShape2D = RectangleShape2D.new()
+	rear_rectangle.size = Vector2(18.0, 135.0)
+	rear_shape.shape = rear_rectangle
+	rear_shape.position.y = 67.5
+	_rear.add_child(rear_shape)
+	_rear.position = REAR_TOP + Vector2.UP * REAR_TRAVEL
+	add_child(_rear)
+
 
 func reset_state() -> void:
 	latched = GameManager.active_checkpoint_id == "cp_spikes"
 	_lift = TRAVEL if latched else 0.0
 	_near_valve = false
+	_clock = 0.0
+	_rear_drop = REAR_TRAVEL if latched else 0.0
 	_update_grate()
 
 
+func spring_at_contact() -> bool:
+	return latched and _rear_drop >= REAR_TRAVEL
+
+
 func _physics_process(delta: float) -> void:
-	if not is_instance_valid(player):
+	if GameManager.state != GameManager.GameState.PLAYING or not is_instance_valid(player):
 		return
 	if latched:
-		if _lift < TRAVEL:
+		if _rear_drop < REAR_TRAVEL:
+			_rear_drop = move_toward(_rear_drop, REAR_TRAVEL, REAR_TRAVEL * delta / REAR_SECONDS)
+			if _rear_drop >= REAR_TRAVEL:
+				AudioManager.play_spatial_sfx(&"sluice_release", global_position + REAR_TOP, -3.0, 0.70)
+			_update_grate()
+		elif _lift < TRAVEL:
 			_lift = move_toward(_lift, TRAVEL, TRAVEL * delta / OPEN_TIME)
 			_update_grate()
 		return
 	var can_reach: bool = player.state == Boy.State.SWIM_DIVE and (
-		(player.global_position + Vector2(0.0, -28.0)).distance_to(global_position) <= REACH
+		player.global_position.x >= global_position.x - 32.0
+		and (player.global_position + Vector2.UP * 28.0).distance_to(global_position) <= REACH
 	)
 	if can_reach and InputManager.is_grab_just_pressed():
 		latched = true
 		_near_valve = false
-		AudioManager.play_spatial_sfx(&"sluice_release", global_position, 1.0)
+		AudioManager.play_spatial_sfx(&"gate_latch", global_position, -5.0, 1.18)
 		AudioManager.play_spatial_sfx(&"bubble", global_position, -4.0)
 		queue_redraw()
 		return
@@ -71,6 +101,7 @@ func _physics_process(delta: float) -> void:
 
 func _update_grate() -> void:
 	_gate.position = GRATE_TOP + Vector2.UP * _lift
+	_rear.position = REAR_TOP + Vector2.UP * (REAR_TRAVEL - _rear_drop)
 	var clear_path: bool = latched and _lift >= TRAVEL
 	if _shape.disabled != clear_path:
 		_shape.set_deferred(&"disabled", clear_path)
@@ -100,6 +131,17 @@ func _draw() -> void:
 		var direction: Vector2 = Vector2.from_angle(spoke * TAU / 3.0 + progress * PI * 0.76)
 		draw_line(direction * 2.5, direction * 10.5, cue, 1.9, true)
 	draw_circle(Vector2.ZERO, 3.6, cue, true, -1.0, true)
+
+	draw_polyline(PackedVector2Array([
+		Vector2(-11, -5), Vector2(-35, -23), Vector2(-56, -23),
+		Vector2(-85, -54), REAR_TOP + Vector2(0, -6),
+	]), cue, 2.4, true)
+	var rear_top: Vector2 = REAR_TOP + Vector2.UP * (REAR_TRAVEL - _rear_drop)
+	for index: int in range(3):
+		var x: float = (index - 1) * 6.0
+		draw_line(rear_top + Vector2(x, 0), rear_top + Vector2(x, 135), STEEL.lightened(0.18), 3.6, true)
+	for y: float in [4.0, 50.0, 93.0, 132.0]:
+		draw_line(rear_top + Vector2(-9, y), rear_top + Vector2(9, y), cue.darkened(0.30), 3.4, true)
 
 	var top: Vector2 = GRATE_TOP + Vector2.UP * _lift
 	for index: int in range(3):

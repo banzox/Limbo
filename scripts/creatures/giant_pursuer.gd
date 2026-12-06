@@ -1,21 +1,26 @@
 class_name GiantPursuer
 extends Node2D
 
-enum Phase { DORMANT, REVEAL, PURSUIT, WINDUP, SWING, DISTRACTED, APPROACH_TRAP, PINNED, RETREAT }
+signal encounter_started(trap: Trap)
+signal trap_triggered(trap: Trap)
+signal encounter_resolved(trap: Trap)
+
+enum Phase { DORMANT, WARNING, PURSUIT, WINDUP, SWING, PINNED, RETREAT }
 enum Trap { TUNNEL, COUNTERWEIGHT, SLUICE }
 
 class Encounter:
-	var entry_x: float
-	var exit_x: float
+	var trap: Trap
+	var entry: Rect2
 	var speed: float
 	var route: Curve2D = Curve2D.new()
-	var trap: Trap
-	var released: Callable
+	var ready_to_start: Callable
+	var spring_trap: Callable
 
-const WINDUP_TIME: float = 0.46
-const STRIKE_REACH: float = 106.0
-const STRIKE_ORIGIN: Vector2 = Vector2(43.0, -30.0)
-const TRAP_TINTS: Array[Color] = [Color("#a4aaa2"), Color("#d4a66e"), Color("#88dae6")]
+const WARNING_TIME: float = 1.0
+const WINDUP_TIME: float = 0.68
+const SWING_TIME: float = 0.34
+const TRAP_TINTS: Array[Color] = [Color("#c6bda5"), Color("#d5a36d"), Color("#8edee6")]
+const FOOTSTEPS: Array[StringName] = [&"land_heavy", &"bridge_creak", &"splash"]
 
 var target: Boy
 var phase: Phase = Phase.DORMANT
@@ -28,17 +33,16 @@ var _clock: float = 0.0
 var _motion_phase: float = 0.0
 var _velocity: float = 0.0
 var _visual: GiantPursuerVisual
-var _warning_played: bool = false
 
 
-func add_encounter(entry: float, exit: float, speed: float, points: PackedVector2Array,
-		trap: Trap, release_condition: Callable) -> void:
+func add_encounter(trap: Trap, entry: Rect2, speed: float, points: PackedVector2Array,
+		ready_to_start: Callable, spring_trap: Callable) -> void:
 	var encounter: Encounter = Encounter.new()
-	encounter.entry_x = entry
-	encounter.exit_x = exit
-	encounter.speed = speed
 	encounter.trap = trap
-	encounter.released = release_condition
+	encounter.entry = entry
+	encounter.speed = speed
+	encounter.ready_to_start = ready_to_start
+	encounter.spring_trap = spring_trap
 	for point: Vector2 in points:
 		encounter.route.add_point(point)
 	_encounters.append(encounter)
@@ -50,25 +54,28 @@ func _ready() -> void:
 
 
 func reset_state() -> void:
-	_next = 0
-	while _next < _encounters.size() and GameManager.active_checkpoint_pos.x >= _encounters[_next].exit_x:
-		_next += 1
+	match GameManager.active_checkpoint_id:
+		"cp_bridge": _next = 1
+		"cp_chasm", "cp_bank": _next = 2
+		"cp_spikes": _next = 3
+		_: _next = 0
 	resolved_count = 0
+	_distance = 0.0
 	_motion_phase = 0.0
 	_velocity = 0.0
-	_warning_played = false
+	if _visual != null:
+		_visual.reset_pose()
 	_enter(Phase.DORMANT)
 
 
 func threat() -> float:
 	match phase:
-		Phase.REVEAL: return 0.45
-		Phase.PURSUIT: return 0.72
+		Phase.WARNING: return lerpf(0.20, 0.62, _clock / WARNING_TIME)
+		Phase.PURSUIT:
+			return lerpf(0.51, 0.85, 1.0 - smoothstep(95.0, 315.0, global_position.distance_to(target.global_position)))
 		Phase.WINDUP, Phase.SWING: return 1.0
-		Phase.DISTRACTED: return 0.5
-		Phase.APPROACH_TRAP: return 0.58
-		Phase.PINNED: return 0.42
-		Phase.RETREAT: return 0.18
+		Phase.PINNED: return lerpf(0.66, 0.24, clampf(_clock, 0.0, 1.0))
+		Phase.RETREAT: return 0.14
 	return 0.0
 
 
@@ -76,119 +83,107 @@ func get_phase_name() -> StringName:
 	return StringName(Phase.keys()[phase])
 
 
-func distract(sound_position: Vector2) -> bool:
-	if phase != Phase.PURSUIT and phase != Phase.WINDUP:
-		return false
-	if global_position.distance_to(sound_position) > 540.0:
-		return false
-	_enter(Phase.DISTRACTED)
-	return true
-
-
 func _physics_process(delta: float) -> void:
-	if GameManager.state != GameManager.GameState.PLAYING or not is_instance_valid(target):
+	if GameManager.state != GameManager.GameState.PLAYING or not is_instance_valid(target) or target.state == Boy.State.DEAD:
 		return
 	if phase == Phase.DORMANT:
 		_start_next()
 		return
-
 	var encounter: Encounter = _encounters[_next]
-	if phase < Phase.APPROACH_TRAP and (target.global_position.x >= encounter.exit_x or bool(encounter.released.call())):
-		_enter(Phase.APPROACH_TRAP)
-		resolved_count += 1
-
 	_clock += delta
+
 	var motion: float = 0.0
 	match phase:
-		Phase.REVEAL:
-			if _clock >= 0.38:
+		Phase.WARNING:
+			_visual.modulate.a = smoothstep(0.10, 0.71, _clock)
+			queue_redraw()
+			if _clock >= WARNING_TIME:
 				_enter(Phase.PURSUIT)
 		Phase.PURSUIT:
 			motion = encounter.speed
-			if _clock >= 0.24 and _can_reach_target(STRIKE_REACH + 30.0):
+			if _clock >= 0.28 and _can_wind_up():
 				_enter(Phase.WINDUP)
+				motion = 0.0
 		Phase.WINDUP:
 			if _clock >= WINDUP_TIME:
 				_enter(Phase.SWING)
 		Phase.SWING:
-			motion = encounter.speed * 0.80
-			if _can_reach_target(STRIKE_REACH):
-				target.die(&"giant", Vector2(175.0, -75.0))
-			if _clock >= 0.24:
+			motion = encounter.speed * 0.52
+			if _clock >= SWING_TIME:
 				_enter(Phase.PURSUIT)
-		Phase.DISTRACTED:
-			if _clock >= maxf(0.75, 2.1 - _next * 0.55):
-				_enter(Phase.PURSUIT)
-		Phase.APPROACH_TRAP:
-			motion = maxf(245.0, encounter.speed * 1.55)
 		Phase.PINNED:
-			if _clock >= 0.72:
+			if _clock >= 0.92:
 				_enter(Phase.RETREAT)
 		Phase.RETREAT:
-			motion = -220.0
-			modulate.a = 1.0 - smoothstep(0.36, 1.15, _clock)
-			if _clock >= 1.15:
+			motion = -200.0
+			modulate.a = 1.0 - smoothstep(0.57, 1.42, _clock)
+			if _clock >= 1.42:
 				_next += 1
-				_warning_played = false
 				_enter(Phase.DORMANT)
+				encounter_resolved.emit(encounter.trap)
 				return
 
-	_velocity = move_toward(_velocity, motion, 870.0 * delta)
+	_velocity = move_toward(_velocity, motion, 970.0 * delta)
 	var route_length: float = encounter.route.get_baked_length()
 	var next_distance: float = clampf(_distance + _velocity * delta, 0.0, route_length)
 	var distance_moved: float = absf(next_distance - _distance)
 	_distance = next_distance
 	global_position = encounter.route.sample_baked(_distance)
-	if phase == Phase.APPROACH_TRAP and _distance >= route_length:
-		_velocity = 0.0
-		_enter(Phase.PINNED)
-		AudioManager.play_spatial_sfx(&"land_heavy", global_position, -2.0, 0.56)
-		GameManager.request_camera_shake(0.25, 0.34)
+
+	# The route ends where the giant physically meets the device. The device owns
+	# its interlock and can decline to fire until Niran is on the safe side.
+	if phase in [Phase.PURSUIT, Phase.WINDUP, Phase.SWING] and _distance >= route_length:
+		if bool(encounter.spring_trap.call()):
+			_enter(Phase.PINNED)
+			_velocity = 0.0
+			resolved_count += 1
+			trap_triggered.emit(encounter.trap)
+			GameManager.request_camera_shake(0.25, 0.34)
+
 	var previous_step: int = floori(_motion_phase / PI)
-	_motion_phase += distance_moved / 39.0
+	_motion_phase += distance_moved / 32.0
 	if floori(_motion_phase / PI) != previous_step and phase == Phase.PURSUIT:
-		AudioManager.play_spatial_sfx(&"land_heavy", global_position, -9.0, 0.64)
+		AudioManager.play_spatial_sfx(FOOTSTEPS[encounter.trap], global_position, -8.0, 0.68)
+		GameManager.request_camera_shake(0.08, 0.20)
 
 	var attack: float = 0.0
 	if phase == Phase.WINDUP:
-		attack = -clampf(_clock / WINDUP_TIME, 0.0, 1.0)
+		attack = -smoothstep(0.0, WINDUP_TIME * 0.77, _clock)
 	elif phase == Phase.SWING:
-		attack = 1.0 - smoothstep(0.0, 0.24, _clock)
-	var pinned: float = 1.0 - smoothstep(0.18, 0.76, _clock) if phase == Phase.PINNED else 0.0
-	if phase == Phase.DISTRACTED:
-		pinned = 0.35 + 0.12 * sin(_clock * 4.0)
+		attack = sin(PI * clampf((_clock + 0.035) / (SWING_TIME + 0.035), 0.0, 1.0))
+	var pinned: float = 0.92 if phase == Phase.PINNED else 0.0
 	_visual.update_pose(delta, _motion_phase, distance_moved / maxf(delta, 0.001), attack, pinned, phase == Phase.RETREAT)
+	if encounter.trap == Trap.COUNTERWEIGHT:
+		if phase == Phase.PINNED:
+			_visual.position.y = 83.0 * smoothstep(0.12, 0.64, _clock)
+		elif phase == Phase.RETREAT:
+			_visual.position.y = 83.0 + 38.0 * smoothstep(0.0, 1.42, _clock)
 	if phase == Phase.PINNED:
-		_visual.show_trap(TRAP_TINTS[encounter.trap], encounter.trap == Trap.COUNTERWEIGHT, _clock)
+		_visual.show_trap(TRAP_TINTS[encounter.trap], encounter.trap, _clock)
+	if phase == Phase.SWING and _clock >= 0.075 and _clock <= 0.24:
+		_check_arm_contact()
 
 
 func _start_next() -> void:
-	var player_x: float = target.global_position.x
-	while _next < _encounters.size() and player_x >= _encounters[_next].exit_x:
-		_next += 1
-		_warning_played = false
 	if _next >= _encounters.size():
 		return
 	var encounter: Encounter = _encounters[_next]
-	if not _warning_played and player_x >= encounter.entry_x - 150.0:
-		_warning_played = true
-		AudioManager.play_spatial_sfx(&"colossus_roar", encounter.route.sample_baked(0.0), -11.0, 0.48)
-	if player_x < encounter.entry_x:
+	if not encounter.entry.has_point(target.global_position) or not bool(encounter.ready_to_start.call()):
 		return
-	if bool(encounter.released.call()):
-		_next += 1
-		_warning_played = false
-		return
-	_distance = 0.0
-	_motion_phase = 0.0
-	_velocity = 0.0
 	if _visual == null:
 		_visual = GiantPursuerVisual.new()
 		add_child(_visual)
+	_visual.reset_pose()
+	_visual.modulate.a = 0.0
 	global_position = encounter.route.sample_baked(0.0)
-	_enter(Phase.REVEAL)
-	AudioManager.play_spatial_sfx(&"colossus_roar", global_position, 0.0, 0.62)
-	GameManager.request_camera_shake(0.19, 0.32)
+	_distance = 0.0
+	_motion_phase = 0.0
+	_velocity = 0.0
+	_enter(Phase.WARNING)
+	AudioManager.play_spatial_sfx(FOOTSTEPS[encounter.trap], global_position, -2.0, 0.57)
+	AudioManager.play_spatial_sfx(&"colossus_roar", global_position, -5.0, 0.62)
+	GameManager.request_camera_shake(0.17, 0.36)
+	encounter_started.emit(encounter.trap)
 
 
 func _enter(next_phase: Phase) -> void:
@@ -196,18 +191,45 @@ func _enter(next_phase: Phase) -> void:
 	_clock = 0.0
 	visible = phase != Phase.DORMANT
 	modulate.a = 1.0
+	queue_redraw()
 	if phase == Phase.WINDUP:
 		AudioManager.play_spatial_sfx(&"colossus_roar", global_position, -3.5, 0.82)
+	elif phase == Phase.SWING:
+		AudioManager.play_spatial_sfx(&"giant_sweep", global_position, -4.0)
 
 
-func _can_reach_target(reach: float) -> bool:
-	if target.state == Boy.State.DEAD:
+func _can_wind_up() -> bool:
+	var offset: Vector2 = target.global_position - global_position
+	if offset.x < -9.0 or offset.x > 137.0 or absf(offset.y) > 59.0:
 		return false
-	var local: Vector2 = target.global_position - global_position
-	if local.x < -19.0 or local.x > reach or local.y < -55.0 or local.y > 26.0:
-		return false
-	var start: Vector2 = global_position + STRIKE_ORIGIN
-	var player_center: Vector2 = target.global_position + Vector2.UP * (16.0 if target.is_crouching() else 31.0)
-	var trace: PhysicsRayQueryParameters2D = PhysicsRayQueryParameters2D.create(start, player_center, 1)
+	return _clear_to_player(global_position + Vector2(39.0, -31.0), target.global_position + Vector2.UP * 25.0)
+
+
+func _check_arm_contact() -> void:
+	var arm: Vector2 = _visual.forearm_start()
+	var fist: Vector2 = _visual.forearm_end()
+	# Sample along Niran's actual standing or tucked silhouette, from ankles to chest.
+	var torso_height: float = 30.0 if target.is_crouching() else 56.0
+	for height: float in [8.0, torso_height * 0.55, torso_height - 5.0]:
+		var point: Vector2 = target.global_position + Vector2.UP * height
+		var nearest: Vector2 = Geometry2D.get_closest_point_to_segment(point, arm, fist)
+		if nearest.distance_squared_to(point) <= 19.0 * 19.0 and _clear_to_player(arm, point):
+			target.die(&"giant", Vector2(175.0, -75.0))
+			return
+
+
+func _clear_to_player(from: Vector2, to: Vector2) -> bool:
+	var trace: PhysicsRayQueryParameters2D = PhysicsRayQueryParameters2D.create(from, to, 1)
 	trace.hit_from_inside = true
 	return get_world_2d().direct_space_state.intersect_ray(trace).is_empty()
+
+
+func _draw() -> void:
+	if phase != Phase.WARNING:
+		return
+	var pulse: float = sin(PI * clampf(_clock / WARNING_TIME, 0.0, 1.0))
+	var tint: Color = Color(TRAP_TINTS[_encounters[_next].trap], 0.46 * pulse)
+	for i: int in range(6):
+		var drift: float = float(i) * 26.0 + _clock * 38.0
+		var grain: Vector2 = Vector2(drift - 49.0, -absf(sin(float(i) * 1.3)) * (15.0 + _clock * 32.0))
+		draw_line(grain, grain + Vector2(2.5, -9.0), tint, 2.0, true)

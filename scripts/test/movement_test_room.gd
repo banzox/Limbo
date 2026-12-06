@@ -35,15 +35,20 @@ var post_process: PostProcessLayer = null
 
 const SPAWN: Vector2 = Vector2(80.0, 398.0)
 const EMBERS: Dictionary = {
-	"tunnel": Vector2(974.0, 379.0),
-	"viaduct": Vector2(2520.0, 140.0),
-	"basin": Vector2(3554.0, 567.0),
+	"tunnel": Vector2(1101.0, 302.0),
+	"viaduct": Vector2(2520.0, 72.0),
+	"basin": Vector2(3753.0, 460.0),
 }
 
 var _checkpoints: Array[Checkpoint] = []
 var _menu: JourneyMenu
 var _ambient: CanvasModulate
 var _pursuer: GiantPursuer
+var _tunnel_snare: TunnelSnare
+var _bridge_span: StaticBody2D
+var _bridge_intact_floor: CollisionPolygon2D
+var _bridge_split_floor: Array[CollisionPolygon2D] = []
+var _air_pocket: BasinAirPocket
 var _embers: Array = []
 var _underwater: float = 0.0
 var _beacon_finished: bool = false
@@ -91,6 +96,11 @@ func _ready() -> void:
 	GameManager.record_startup_step("Spawning courier and camera")
 	_spawn_player_and_camera()
 	basin_sluice.player = boy
+	counterweight.player = boy
+	spike_trap.player = boy
+	_air_pocket.player = boy
+	if _tunnel_snare != null:
+		_tunnel_snare.player = boy
 	_build_hud()
 	_restore_journey()
 	backdrop.journey_x = boy.global_position.x
@@ -116,6 +126,8 @@ func _restore_journey() -> void:
 			marker.activate(true)
 			counterweight.reset_state()
 			basin_sluice.reset_state()
+			if _tunnel_snare != null:
+				_tunnel_snare.reset_state()
 			boy.respawn_at(marker.global_position)
 			camera.snap_to_target()
 			return
@@ -154,25 +166,26 @@ func _build_pursuits() -> void:
 	_pursuer.name = "GiantPursuer"
 	_pursuer.target = boy
 	_pursuer.z_index = 2
-	_pursuer.add_encounter(560.0, 1050.0, 156.0, PackedVector2Array([
-		Vector2(272, 397), Vector2(384, 352), Vector2(446, 352), Vector2(559, 398),
-		Vector2(615, 377), Vector2(648, 377), Vector2(703, 452), Vector2(773, 398), Vector2(815, 398),
-	]), GiantPursuer.Trap.TUNNEL, func() -> bool: return boy.global_position.x >= 886.0 and boy.is_crouching())
-	_pursuer.add_encounter(1670.0, 2140.0, 126.0, PackedVector2Array([
-		Vector2(1570, 204), Vector2(1605, 390), Vector2(1705, 398), Vector2(1870, 398),
-	]), GiantPursuer.Trap.COUNTERWEIGHT, func() -> bool: return counterweight.latched)
-	_pursuer.add_encounter(3415.0, 4080.0, 132.0, PackedVector2Array([
-		Vector2(3140, 258), Vector2(3210, 325), Vector2(3328, 427),
-		Vector2(3445, 438), Vector2(3547, 500), Vector2(3620, 500),
-	]), GiantPursuer.Trap.SLUICE, func() -> bool: return basin_sluice.latched)
+	_pursuer.add_encounter(GiantPursuer.Trap.TUNNEL, Rect2(557.0, 254.0, 275.0, 219.0), 191.0, PackedVector2Array([
+		Vector2(390, 353), Vector2(441, 353), Vector2(550, 399),
+		Vector2(605, 395), Vector2(616, 376), Vector2(647, 376),
+		Vector2(662, 398), Vector2(692, 410), Vector2(726, 420), Vector2(766, 397), Vector2(812, 397),
+	]), func() -> bool: return true, _tunnel_snare.spring_at_contact)
+	_pursuer.add_encounter(GiantPursuer.Trap.COUNTERWEIGHT, Rect2(1946.0, 131.0, 175.0, 215.0), 177.0, PackedVector2Array([
+		Vector2(1598, 399), Vector2(1710, 399), Vector2(1817, 399), Vector2(1894, 399),
+	]), func() -> bool: return counterweight.latched, counterweight.spring_at_contact)
+	_pursuer.add_encounter(GiantPursuer.Trap.SLUICE, Rect2(3430.0, 320.0, 214.0, 286.0), 153.0, PackedVector2Array([
+		Vector2(3170, 257), Vector2(3244, 372), Vector2(3335, 437),
+		Vector2(3441, 438), Vector2(3532, 475), Vector2(3617, 531), Vector2(3624, 552),
+	]), func() -> bool: return true, basin_sluice.spring_at_contact)
+	_pursuer.trap_triggered.connect(_on_trap_triggered)
 	add_child(_pursuer)
-	for bell_position: Vector2 in [Vector2(741, 460), Vector2(1810, 400), Vector2(3535, 570)]:
-		var bell: EchoBell = EchoBell.new()
-		bell.name = "EchoBell_%d" % int(bell_position.x)
-		bell.position = bell_position
-		bell.player = boy
-		bell.pursuer = _pursuer
-		add_child(bell)
+
+
+func _on_trap_triggered(trap: GiantPursuer.Trap) -> void:
+	if trap == GiantPursuer.Trap.SLUICE:
+		water_pool.splash_at(3638.0, -86.0)
+		AudioManager.play_spatial_sfx(&"giant_sweep", Vector2(3666, 531), -6.0, 0.66)
 
 
 func _on_ember_recovered(id: String) -> void:
@@ -226,8 +239,10 @@ func _process(delta: float) -> void:
 
 		# Adaptive tension near hazards/chasm + emotional swell approaching distant beacon
 		var bx: float = boy.global_position.x
-		var chasm_tension: float = clampf(1.0 - absf(bx - 2890.0) / 260.0, 0.0, 1.0) * 0.75
-		var spike_tension: float = clampf(1.0 - absf(bx - 4235.0) / 210.0, 0.0, 1.0) * 0.90
+		var chasm_tension: float = clampf(1.0 - absf(bx - 2890.0) / 260.0, 0.0, 1.0) * 0.28
+		var spike_tension: float = clampf(1.0 - absf(bx - 4235.0) / 135.0, 0.0, 1.0) * (0.42 if spike_trap.is_extended() else 0.14)
+		if not GameManager.journey_active:
+			spike_tension = clampf(1.0 - absf(bx - 4235.0) / 210.0, 0.0, 1.0) * 0.90
 		var swell: float = clampf((bx - 4280.0) / 220.0, 0.0, 1.0)
 		var enemy_tension: float = _pursuer.threat() if _pursuer != null else 0.0
 		AudioManager.set_tension(maxf(maxf(chasm_tension, spike_tension), enemy_tension))
@@ -314,15 +329,31 @@ func _build_world_geometry() -> void:
 		Vector2(-60.0, 780.0),
 	]), SurfaceTag.SurfaceType.STONE)
 
+	if GameManager.journey_active:
+		_add_solid_poly(geo_root, "FallenPracticeRoot", PackedVector2Array([
+			Vector2(178, 324), Vector2(224, 302), Vector2(255, 325),
+			Vector2(262, 347), Vector2(241, 356), Vector2(182, 356), Vector2(170, 347),
+		]), SurfaceTag.SurfaceType.WOOD)
+
 	# Zone 2: Crouch & crawl tunnel (x = 770 .. 1150)
 	_add_solid_poly(geo_root, "Zone2_Floor", PackedVector2Array([
 		Vector2(770.0, 400.0), Vector2(1150.0, 400.0), Vector2(1150.0, 780.0), Vector2(770.0, 780.0),
 	]), SurfaceTag.SurfaceType.DIRT)
 
 	# Overhanging crawl tunnel block: clearance = 400 - 356 = 44px (standing=64px, crouch=34px)
-	_add_solid_poly(geo_root, "Zone2_TunnelCeiling", PackedVector2Array([
-		Vector2(850.0, 260.0), Vector2(1045.0, 260.0), Vector2(1045.0, 356.0), Vector2(850.0, 356.0),
+	var tunnel: StaticBody2D = _add_solid_poly(geo_root, "Zone2_TunnelCeiling", PackedVector2Array([
+		Vector2(850, 286), Vector2(868, 260), Vector2(904, 244), Vector2(939, 251),
+		Vector2(966, 243), Vector2(1001, 254), Vector2(1036, 271), Vector2(1045, 291),
+		Vector2(1045, 356), Vector2(850, 356),
 	]), SurfaceTag.SurfaceType.STONE)
+	var seam: Line2D = Line2D.new()
+	seam.default_color = Color("#718174")
+	seam.width = 2.3
+	seam.antialiased = true
+	seam.points = PackedVector2Array([
+		Vector2(875, 264), Vector2(888, 283), Vector2(868, 308), Vector2(887, 325), Vector2(878, 352),
+	])
+	tunnel.add_child(seam)
 
 	# Zone 3: Ledge grab & mantle platforms (x = 1150 .. 1600)
 	_add_solid_poly(geo_root, "Zone3_Floor", PackedVector2Array([
@@ -345,9 +376,43 @@ func _build_world_geometry() -> void:
 	]), SurfaceTag.SurfaceType.STONE)
 
 	# Zone 4: Push/Pull wooden bridge & high wall (x = 1590 .. 2160)
-	_add_solid_poly(geo_root, "Zone4_WoodBridge", PackedVector2Array([
-		Vector2(1590.0, 400.0), Vector2(2015.0, 400.0), Vector2(2015.0, 780.0), Vector2(1590.0, 780.0),
-	]), SurfaceTag.SurfaceType.WOOD)
+	if GameManager.journey_active:
+		var approach: StaticBody2D = _add_solid_poly(geo_root, "BridgeApproach", PackedVector2Array([
+			Vector2(1590, 400), Vector2(1752, 400), Vector2(1752, 780), Vector2(1590, 780),
+		]), SurfaceTag.SurfaceType.WOOD)
+		_bridge_span = _add_solid_poly(geo_root, "BreakawaySpan", PackedVector2Array([
+			Vector2(-85, 0), Vector2(85, 0), Vector2(85, 22), Vector2(-85, 22),
+		]), SurfaceTag.SurfaceType.WOOD)
+		_bridge_span.position = Vector2(1837.0, 400.0)
+		var bank: StaticBody2D = _add_solid_poly(geo_root, "Zone4_WoodBridge", PackedVector2Array([
+			Vector2(1922, 400), Vector2(2015, 400), Vector2(2015, 780), Vector2(1922, 780),
+		]), SurfaceTag.SurfaceType.WOOD)
+		# The crate rolls over continuous collision. Swap to the two solid sides
+		# when the middle falls, so the board seams never catch the moving crate.
+		for bank_body: StaticBody2D in [approach, bank]:
+			var edge: CollisionPolygon2D = bank_body.get_child(0) as CollisionPolygon2D
+			edge.disabled = true
+			_bridge_split_floor.append(edge)
+		(_bridge_span.get_child(0) as CollisionPolygon2D).disabled = true
+		_bridge_intact_floor = CollisionPolygon2D.new()
+		_bridge_intact_floor.polygon = PackedVector2Array([
+			Vector2(1590, 400), Vector2(2015, 400), Vector2(2015, 780), Vector2(1590, 780),
+		])
+		approach.add_child(_bridge_intact_floor)
+		_add_solid_poly(geo_root, "BridgeGully", PackedVector2Array([
+			Vector2(1752, 512), Vector2(1802, 544), Vector2(1895, 544), Vector2(1922, 520),
+			Vector2(1922, 780), Vector2(1752, 780),
+		]), SurfaceTag.SurfaceType.STONE)
+		var gully_exit: ClimbableLadder = LADDER_SCENE.instantiate() as ClimbableLadder
+		gully_exit.name = "BridgeGullyLadder"
+		gully_exit.ladder_height = 142.0
+		gully_exit.top_exit_offset = 30.0
+		gully_exit.position = Vector2(1903, 542)
+		geo_root.add_child(gully_exit)
+	else:
+		_add_solid_poly(geo_root, "Zone4_WoodBridge", PackedVector2Array([
+			Vector2(1590.0, 400.0), Vector2(2015.0, 400.0), Vector2(2015.0, 780.0), Vector2(1590.0, 780.0),
+		]), SurfaceTag.SurfaceType.WOOD)
 
 	# High wall top at y = 242 (158px tall -> unreachable directly from 400, reachable by pushing 62x62 crate!)
 	_add_solid_poly(geo_root, "Zone4_HighWall", PackedVector2Array([
@@ -375,11 +440,11 @@ func _build_world_geometry() -> void:
 	]), SurfaceTag.SurfaceType.DIRT)
 
 	_add_solid_poly(geo_root, "Zone6_FarPlatform", PackedVector2Array([
-		Vector2(3070.0, 260.0),
+		Vector2(3050.0, 260.0),
 		Vector2(3170.0, 260.0),
 		Vector2(3260.0, 400.0),
 		Vector2(3260.0, 780.0),
-		Vector2(3070.0, 780.0),
+		Vector2(3050.0, 780.0),
 	]), SurfaceTag.SurfaceType.STONE)
 
 	# Zone 7: Water pool basin with wading shelf & sloped exit (x = 3260 .. 4040)
@@ -558,6 +623,15 @@ func _build_mechanics() -> void:
 	tunnel_poi.priority = 1.2
 	mech_root.add_child(tunnel_poi)
 	_add_lantern_prop(mech_root, Vector2(1105.0, 400.0))
+	if GameManager.journey_active:
+		_add_lantern_prop(mech_root, Vector2(940.0, 400.0))
+		var approach: Checkpoint = _add_checkpoint(mech_root, "Checkpoint_Forest", "cp_forest", Vector2(467.0, 366.0), false)
+		approach.z_index = 4
+		_tunnel_snare = TunnelSnare.new()
+		_tunnel_snare.name = "TunnelSnare"
+		_tunnel_snare.position = Vector2(850.0, 400.0)
+		_tunnel_snare.z_index = 4
+		mech_root.add_child(_tunnel_snare)
 
 	# Zone 2 Cave acoustic zone + dripping ambience
 	var cave_rev: ReverbZone = ReverbZone.new()
@@ -590,6 +664,9 @@ func _build_mechanics() -> void:
 	counterweight = CounterweightGate.new()
 	counterweight.name = "BridgeCounterweight"
 	counterweight.crate = push_box
+	counterweight.deck = _bridge_span
+	counterweight.intact_floor = _bridge_intact_floor
+	counterweight.split_floor = _bridge_split_floor
 	counterweight.position = Vector2(1976.0, 400.0)
 	mech_root.add_child(counterweight)
 
@@ -654,25 +731,19 @@ func _build_mechanics() -> void:
 	water_emit.position = Vector2(3680.0, 415.0)
 	mech_root.add_child(water_emit)
 
-	var air_pocket: Area2D = Area2D.new()
+	var air_pocket: BasinAirPocket = BasinAirPocket.new()
+	_air_pocket = air_pocket
 	air_pocket.name = "Zone7_AirPocket"
 	air_pocket.add_to_group(&"air_pockets")
 	air_pocket.collision_layer = 64
 	air_pocket.collision_mask = 4
-	air_pocket.position = Vector2(3785.0, 555.0)
+	air_pocket.position = Vector2(3795.0, 551.0)
+	air_pocket.z_index = 5
 	var ap_col: CollisionShape2D = CollisionShape2D.new()
 	var ap_circle: CircleShape2D = CircleShape2D.new()
-	ap_circle.radius = 28.0
+	ap_circle.radius = 36.0
 	ap_col.shape = ap_circle
 	air_pocket.add_child(ap_col)
-	var ap_vis: Polygon2D = Polygon2D.new()
-	ap_vis.color = Color(0.68, 0.90, 1.0, 0.34)
-	var ap_pts: PackedVector2Array = PackedVector2Array()
-	for i in range(16):
-		var a: float = TAU * float(i) / 16.0
-		ap_pts.append(Vector2(cos(a), sin(a)) * 18.0)
-	ap_vis.polygon = ap_pts
-	air_pocket.add_child(ap_vis)
 	if _safe_graphics:
 		air_pocket.add_child(ProceduralArt.build_additive_glow_sprite(64.0, Color(0.38, 0.76, 0.88, 0.52)))
 	else:
@@ -704,6 +775,8 @@ func _build_mechanics() -> void:
 	spike_trap.hazard_width = 76.0
 	spike_trap.spike_height = 24.0
 	spike_trap.position = Vector2(4235.0, 400.0)
+	if GameManager.journey_active:
+		spike_trap.sluice = basin_sluice
 	mech_root.add_child(spike_trap)
 
 	_build_distant_beacon(mech_root, Vector2(4495.0, 400.0))
@@ -722,11 +795,11 @@ func _build_mechanics() -> void:
 	mech_root.add_child(cam_zone)
 
 
-func _add_checkpoint(parent: Node2D, marker_name: String, id: String, point: Vector2) -> Checkpoint:
+func _add_checkpoint(parent: Node2D, marker_name: String, id: String, point: Vector2, casts_light: bool = true) -> Checkpoint:
 	var marker: Checkpoint = CHECKPOINT_SCENE.instantiate() as Checkpoint
 	marker.name = marker_name
 	marker.checkpoint_id = id
-	marker.use_light = not _safe_graphics
+	marker.use_light = casts_light and not _safe_graphics
 	marker.position = point
 	_checkpoints.append(marker)
 	parent.add_child(marker)

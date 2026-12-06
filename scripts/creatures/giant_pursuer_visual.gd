@@ -24,7 +24,7 @@ var _attack_pose: float = 0.0
 var _recoil_pose: float = 0.0
 var _trap_time: float = -1.0
 var _trap_tint: Color = Color.WHITE
-var _chain: bool = false
+var _trap_kind: int = 0
 
 
 func _ready() -> void:
@@ -75,12 +75,12 @@ func update_pose(delta: float, stride: float, speed: float, attack: float, pinne
 	var windup: float = maxf(0.0, -_attack_pose)
 	pinned = _recoil_pose
 	var bob: float = sin(stride * 2.0) * _stride_blend * 4.0
-	_hips.position = Vector2(9.0 + swipe * 19.0 - pinned * 17.0, -108.0 + bob + swipe * 22.0 + pinned * 13.0)
+	_hips.position = Vector2(9.0 + swipe * 19.0 - pinned * 17.0, -108.0 + bob + swipe * 32.0 + pinned * 18.0)
 	_hips.rotation = 0.09 + sin(_breath) * 0.027 + swipe * 0.27 - windup * 0.19 - pinned * 0.19
 	_head.position = Vector2(21.0 + swipe * 14.0, -84.0 + windup * 8.0)
 	_head.rotation = -0.09 + sin(_breath + stride) * 0.05 + swipe * 0.3
-	_front_arm.position = Vector2(15.0 + swipe * 16.0, -77.0 + swipe * 15.0)
-	_front_arm.rotation = sin(stride) * _stride_blend * 0.59 + windup * 1.0 - swipe * 1.02 + pinned * 0.48
+	_front_arm.position = Vector2(15.0 + swipe * 16.0, -77.0 + swipe * 58.0)
+	_front_arm.rotation = sin(stride) * _stride_blend * 0.59 + windup * 1.04 - swipe * 0.98 - pinned * 1.24
 	_back_arm.rotation = -sin(stride) * _stride_blend * 0.54 - 0.12
 
 	for index: int in range(_legs.size()):
@@ -99,9 +99,26 @@ func update_pose(delta: float, stride: float, speed: float, attack: float, pinne
 	_effects.queue_redraw()
 
 
-func show_trap(tint: Color, chain: bool, elapsed: float) -> void:
+func reset_pose() -> void:
+	position = Vector2.ZERO
+	_breath = 0.0
+	_stride_blend = 0.0
+	_attack_pose = 0.0
+	_recoil_pose = 0.0
+	update_pose(0.0, 0.0, 0.0, 0.0, 0.0, false)
+
+
+func forearm_start() -> Vector2:
+	return _front_arm.to_global(Vector2.DOWN * (218.0 * ATLAS_RESCALE))
+
+
+func forearm_end() -> Vector2:
+	return _front_arm.to_global(Vector2.DOWN * (574.0 * ATLAS_RESCALE))
+
+
+func show_trap(tint: Color, kind: int, elapsed: float) -> void:
 	_trap_tint = tint
-	_chain = chain
+	_trap_kind = kind
 	_trap_time = elapsed
 
 
@@ -118,7 +135,7 @@ func _draw_trap() -> void:
 	if _trap_time < 0.0:
 		return
 	var fade: float = 1.0 - smoothstep(0.18, 0.72, _trap_time)
-	if _chain:
+	if _trap_kind == 1:
 		var snag: Vector2 = Vector2(79.0, -34.0)
 		var shoulder: Vector2 = _hips.position + Vector2(13.0, -61.0)
 		_effects.draw_line(snag, shoulder, Color("#2c2926"), 7.0, true)
