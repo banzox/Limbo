@@ -19,6 +19,7 @@ enum QualityPreset {
 
 signal state_changed(new_state: GameState)
 signal quality_changed(preset: QualityPreset)
+signal mobile_layout_changed
 signal checkpoint_reached(pos: Vector2, checkpoint_id: String)
 signal player_died(cause: StringName, pos: Vector2)
 signal player_respawned(pos: Vector2)
@@ -36,6 +37,9 @@ const STARTUP_SETTLED_SECONDS: float = 4.0
 const STARTUP_MILESTONES: Array[float] = [0.15, 0.65, 1.6, 3.5]
 const RECOVERY_VIEWPORT: Vector2i = Vector2i(1152, 648)
 const RECOVERY_FPS: int = 30
+const MOBILE_MIN_ASPECT: float = 1.2
+const MOBILE_MAX_ASPECT: float = 2.4
+const MOBILE_VIEWPORT_HEIGHT: int = 720
 const DEATH_HOLD_SECONDS: float = 0.18
 const DEATH_FADE_SECONDS: float = 0.08
 const SCREEN_TRANSITION_SCENE: PackedScene = preload("res://scenes/ui/screen_transition.tscn")
@@ -61,17 +65,24 @@ var _startup_milestone: int = 0
 var _startup_started_ms: int = -1
 var _startup_trace: String = ""
 var _restart_journey: bool = false
-var _default_viewport_size: Vector2i
-var _default_viewport_aspect: Window.ContentScaleAspect
+var _last_window_size: Vector2i
+var _last_display_safe: Rect2i
 
 
 func _ready() -> void:
-	_default_viewport_size = get_tree().root.content_scale_size
-	_default_viewport_aspect = get_tree().root.content_scale_aspect
 	screen_transition = SCREEN_TRANSITION_SCENE.instantiate() as ScreenTransition
 	add_child(screen_transition)
 	_apply_settings_from_save()
 	_read_interrupted_startup()
+	if has_mobile_profile():
+		_check_mobile_layout()
+		# A physical resize can leave the letterboxed viewport size unchanged.
+		var layout_timer: Timer = Timer.new()
+		layout_timer.wait_time = 0.1
+		layout_timer.process_mode = Node.PROCESS_MODE_ALWAYS
+		layout_timer.timeout.connect(_check_mobile_layout)
+		add_child(layout_timer)
+		layout_timer.start()
 	set_process(false)
 	if SaveManager != null and not SaveManager.settings_changed.is_connected(_on_settings_changed):
 		SaveManager.settings_changed.connect(_on_settings_changed)
@@ -115,7 +126,9 @@ func should_use_recovery() -> bool:
 	if not has_mobile_profile():
 		return false
 	var preference: Variant = SaveManager.get_setting("startup_recovery")
-	return bool(preference) if preference is bool else not startup_report.is_empty()
+	if preference is bool:
+		return bool(preference)
+	return not startup_report.is_empty() or OS.has_feature("32")
 
 
 func _apply_recovery(enabled: bool) -> void:
@@ -123,9 +136,33 @@ func _apply_recovery(enabled: bool) -> void:
 		return
 	recovery_active = enabled
 	_apply_frame_rate()
+	_update_mobile_viewport()
+
+
+func _update_mobile_viewport() -> void:
 	var window: Window = get_tree().root
-	window.content_scale_size = RECOVERY_VIEWPORT if enabled else _default_viewport_size
-	window.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_KEEP if enabled else _default_viewport_aspect
+	var screen_size: Vector2i = window.size
+	if screen_size.x < 1 or screen_size.y < 1:
+		return
+	var height: int = RECOVERY_VIEWPORT.y if recovery_active else MOBILE_VIEWPORT_HEIGHT
+	var max_aspect: float = float(RECOVERY_VIEWPORT.x) / RECOVERY_VIEWPORT.y if recovery_active else MOBILE_MAX_ASPECT
+	var aspect: float = clampf(float(screen_size.x) / screen_size.y, MOBILE_MIN_ASPECT, max_aspect)
+	var viewport_size: Vector2i = Vector2i(roundi(height * aspect), height)
+	if window.content_scale_size != viewport_size:
+		window.content_scale_size = viewport_size
+	if window.content_scale_aspect != Window.CONTENT_SCALE_ASPECT_KEEP:
+		window.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_KEEP
+
+
+func _check_mobile_layout() -> void:
+	var physical_size: Vector2i = get_tree().root.size
+	var display_safe: Rect2i = DisplayServer.get_display_safe_area() if OS.has_feature("android") else Rect2i()
+	if physical_size == _last_window_size and display_safe == _last_display_safe:
+		return
+	_last_window_size = physical_size
+	_last_display_safe = display_safe
+	_update_mobile_viewport()
+	mobile_layout_changed.emit()
 
 
 func _read_interrupted_startup() -> void:

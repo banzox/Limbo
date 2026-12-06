@@ -52,7 +52,7 @@ func _verify() -> void:
 		return
 	_assert(bool(game.get(&"recovery_active")) == prefers_recovery, "The journey uses the chosen startup profile")
 	if prefers_recovery:
-		_assert(Engine.max_fps == 30 and root.content_scale_size == Vector2i(1152, 648)
+		_assert(Engine.max_fps == 30 and root.content_scale_size.y == 648 and root.content_scale_size.x <= 1152
 			and root.content_scale_aspect == Window.CONTENT_SCALE_ASPECT_KEEP, "Recovery caps draw size and frame rate")
 		var trace: String = FileAccess.get_file_as_string(REPORT_PATH)
 		_assert(trace.contains("Recovery frame rendered after audio started"),

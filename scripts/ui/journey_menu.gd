@@ -12,6 +12,10 @@ const GOLD: Color = Color("#d7bc85")
 
 var page: Page = Page.HOME
 var _root: Control
+var _safe_content: Control
+var _home_margin: MarginContainer
+var _settings_scroll: ScrollContainer
+var _settings_grid: GridContainer
 var _pause_button: Button
 var _primary: Button
 var _ember_count: int = 0
@@ -23,6 +27,8 @@ func _ready() -> void:
 	layer = 30
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_theme = _make_theme()
+	get_viewport().size_changed.connect(_layout_safe_area)
+	GameManager.mobile_layout_changed.connect(_layout_safe_area)
 	if title_screen:
 		GameManager.set_state(GameManager.GameState.MENU)
 		InputManager.set_input_blocked(true)
@@ -39,12 +45,9 @@ func _ready() -> void:
 		_pause_button.focus_mode = Control.FOCUS_NONE
 		_pause_button.theme = _theme
 		add_child(_pause_button)
-		_pause_button.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-		_pause_button.offset_left = -90.0
-		_pause_button.offset_right = -26.0
-		_pause_button.offset_top = 24.0
-		_pause_button.offset_bottom = 80.0
+		_pause_button.size = Vector2(64.0, 56.0)
 		GameManager.state_changed.connect(_on_state_changed)
+		_layout_safe_area()
 
 
 func _notification(what: int) -> void:
@@ -52,6 +55,8 @@ func _notification(what: int) -> void:
 		pause_game()
 	elif what == NOTIFICATION_WM_GO_BACK_REQUEST:
 		_handle_back.call_deferred()
+	elif what == NOTIFICATION_APPLICATION_RESUMED and is_node_ready():
+		_layout_safe_area.call_deferred()
 
 
 func _input(event: InputEvent) -> void:
@@ -126,12 +131,33 @@ func _show_page(next_page: Page) -> void:
 		_root.add_child(shade)
 		shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
+	_safe_content = Control.new()
+	_safe_content.name = "SafeContent"
+	_safe_content.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(_safe_content)
 	if next_page == Page.HOME:
 		_build_home()
 	else:
 		_build_dialog(next_page)
+	_layout_safe_area()
 	if _primary != null and not DisplayServer.is_touchscreen_available():
 		_primary.grab_focus()
+
+
+func _layout_safe_area() -> void:
+	var safe: Rect2 = ScreenLayout.safe_rect(get_viewport())
+	if is_instance_valid(_pause_button):
+		_pause_button.position = Vector2(safe.end.x - 90.0, safe.position.y + 24.0)
+	if is_instance_valid(_safe_content):
+		_safe_content.position = safe.position
+		_safe_content.size = safe.size
+	if is_instance_valid(_home_margin):
+		_home_margin.add_theme_constant_override(&"margin_left", clampi(roundi(safe.size.x * 0.07), 20, 90))
+	if is_instance_valid(_settings_scroll):
+		_settings_scroll.custom_minimum_size.y = minf(
+			_settings_grid.get_combined_minimum_size().y,
+			maxf(80.0, safe.size.y - 198.0)
+		)
 
 
 func _add_title_background() -> void:
@@ -164,15 +190,17 @@ func _add_title_background() -> void:
 
 
 func _build_home() -> void:
+	_home_margin = MarginContainer.new()
+	_home_margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_safe_content.add_child(_home_margin)
+	_home_margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
 	var content: VBoxContainer = VBoxContainer.new()
 	content.custom_minimum_size.x = 346.0
 	content.add_theme_constant_override(&"separation", 14)
-	_root.add_child(content)
-	content.anchor_top = 0.5
-	content.anchor_bottom = 0.5
-	content.offset_top = -208.0
-	content.offset_left = 90.0
-	content.offset_right = 450.0
+	content.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	content.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_home_margin.add_child(content)
 
 	content.add_child(_make_label("UMBRA", 95, INK, TITLE_FONT))
 	content.add_child(_make_label("T O W A R D   T H E   L I G H T", 18, GOLD))
@@ -217,7 +245,7 @@ func _open_journey(continue_saved: bool) -> void:
 
 func _build_dialog(next_page: Page) -> void:
 	var center: CenterContainer = CenterContainer.new()
-	_root.add_child(center)
+	_safe_content.add_child(center)
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 	var panel: PanelContainer = PanelContainer.new()
@@ -236,7 +264,12 @@ func _build_dialog(next_page: Page) -> void:
 			_add_action(content, "Return to Title", GameManager.open_title)
 		Page.SETTINGS:
 			content.add_child(_make_label("Settings", 44, INK, TITLE_FONT))
-			_build_settings(content)
+			_settings_scroll = ScrollContainer.new()
+			_settings_scroll.name = "SettingsScroll"
+			_settings_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+			_settings_scroll.follow_focus = true
+			content.add_child(_settings_scroll)
+			_build_settings(_settings_scroll)
 			_add_action(content, "Back", _show_page.bind(Page.HOME if title_screen else Page.PAUSE))
 		Page.RESTART:
 			content.add_child(_make_label("New Journey", 42, INK, TITLE_FONT))
@@ -249,9 +282,12 @@ func _build_dialog(next_page: Page) -> void:
 			_add_action(content, "Return to Title", GameManager.open_title)
 
 
-func _build_settings(content: VBoxContainer) -> void:
+func _build_settings(content: ScrollContainer) -> void:
 	var grid: GridContainer = GridContainer.new()
+	_settings_grid = grid
 	grid.columns = 2
+	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	grid.minimum_size_changed.connect(_layout_safe_area)
 	grid.add_theme_constant_override(&"h_separation", 28)
 	grid.add_theme_constant_override(&"v_separation", 7)
 	content.add_child(grid)
@@ -335,6 +371,10 @@ func _remove_page() -> void:
 		remove_child(_root)
 		_root.queue_free()
 		_root = null
+		_safe_content = null
+		_home_margin = null
+		_settings_scroll = null
+		_settings_grid = null
 
 
 func _on_state_changed(state: GameManager.GameState) -> void:

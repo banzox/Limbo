@@ -14,12 +14,15 @@ Import `project.godot` in Godot **4.4**, then press **Play**. Umbra uses GL Comp
 
 ## Android
 
-Configure the Java and Android SDK paths in Godot's editor settings and install the matching **4.4.1** export templates. Export the **Android ARM64** preset as a debug APK for sideloading or configure a release keystore and use the release template for distribution. The preset includes only `arm64-v8a` and uses landscape orientation. Android starts with simple water shading, static lighting and a 720-line viewport by default. Enhanced Mobile Effects can be enabled from the title settings.
+Configure the Java and Android SDK paths in Godot's editor settings and install the matching **4.4.1** export templates. Use **Android ARM** for `arm64-v8a` and `armeabi-v7a` devices, or **Android Intel** for `x86_64` and `x86`. The APKs share a package ID and can update the existing installation when signed with the same key.
 
-After an interrupted launch, **Startup Recovery** is selected automatically. It uses a 1152 × 648 viewport and a 30 FPS cap in the world, draws an extra frame before enabling touch, and reduces background detail. The option is available in the title settings. The Android Back gesture pauses or resumes play. **Copy Startup Report** includes startup timings, lifecycle events and the most recent Android process exit when available. Signing keys and APKs are ignored by Git.
+Godot 4.4 lists Android 6.0 and OpenGL ES 3.0 as the baseline for GL Compatibility exports. The stock 4.4.1 Android templates use 4 KB native page alignment. [Godot requirements](https://docs.godotengine.org/en/4.4/about/system_requirements.html) · [Android page-size requirements](https://developer.android.com/guide/practices/page-sizes)
+
+The app supports both landscape directions. It fits a bounded viewport inside unusually narrow or wide windows and keeps touch buttons, menus and the oxygen indicator inside Android's safe area. The default mobile profile uses simple water shading and static lighting. **Startup Recovery** is selected automatically on 32-bit builds or after interrupted startup, unless the player has chosen a preference. It caps the world viewport at 1152 × 648 and rendering at 30 FPS, and reduces background detail. The option is available in the title settings. The Android Back gesture pauses or resumes play. **Copy Startup Report** includes startup timings, lifecycle events and the most recent Android process exit when available. Signing keys and APKs are ignored by Git.
 
 ```sh
-godot --headless --export-debug "Android ARM64" /absolute/path/Umbra.apk
+godot --headless --export-debug "Android ARM" /absolute/path/Umbra-ARM.apk
+godot --headless --export-debug "Android Intel" /absolute/path/Umbra-Intel.apk
 ```
 
 ## Verify
@@ -34,6 +37,7 @@ godot --headless --script res://tests/verify_journey.gd
 godot --headless --script res://tests/verify_continuous_route.gd
 godot --headless --script res://tests/verify_puzzles.gd
 godot --headless --script res://tests/verify_mobile_startup.gd -- --mobile-profile
+godot --script res://tests/verify_screen_layout.gd -- --mobile-profile
 ```
 
 The suites cover the rig, movement, touch, audiovisual effects, graphics profiles, and the journey from title to beacon. The continuous route test uses movement actions throughout the room without teleporting or respawning. To capture real GL Compatibility frames, run `godot --script res://tests/verify_journey.gd -- --capture` on a desktop display. The captures are saved in the project's user data directory.

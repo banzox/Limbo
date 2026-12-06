@@ -7,7 +7,7 @@ config_version=5
 [application]
 
 config/name="Umbra: Toward the Light"
-config/version="0.2.8"
+config/version="0.2.9"
 config/quit_on_go_back=false
 run/main_scene="res://scenes/ui/title.tscn"
 config/features=PackedStringArray("4.4", "GL Compatibility")
@@ -31,7 +31,7 @@ window/size/viewport_height=720
 window/stretch/mode="canvas_items"
 window/stretch/mode.android="viewport"
 window/stretch/aspect="expand"
-window/handheld/orientation=0
+window/handheld/orientation=4
 
 [input]
 

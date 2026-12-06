@@ -37,6 +37,8 @@ var _edit_drag_start_offset: Vector2 = Vector2.ZERO
 
 var _ui_scale: float = 1.0
 var _ui_opacity: float = 0.42
+var _effective_scale: float = 1.0
+var _safe_rect: Rect2
 
 @onready var _canvas: Control = $TouchCanvas
 
@@ -48,7 +50,9 @@ func _ready() -> void:
 		sm.connect(&"settings_changed", _on_settings_changed)
 	if _canvas != null:
 		_canvas.draw.connect(_on_canvas_draw)
-		_canvas.resized.connect(_queue_redraw)
+		_canvas.resized.connect(_update_layout)
+		_update_layout()
+		_connect_mobile_layout.call_deferred()
 
 
 func _process(delta: float) -> void:
@@ -86,6 +90,8 @@ func cancel_touches() -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
 		cancel_touches()
+	elif what == NOTIFICATION_APPLICATION_RESUMED and is_node_ready():
+		_update_layout.call_deferred()
 
 
 func _input(event: InputEvent) -> void:
@@ -109,8 +115,9 @@ func _input(event: InputEvent) -> void:
 
 
 func _handle_pointer(pointer_id: int, pos: Vector2, pressed: bool, is_drag: bool) -> void:
-	var vp_size: Vector2 = _canvas.size
-	if vp_size.x <= 1.0 or vp_size.y <= 1.0:
+	if not _safe_rect.has_area():
+		return
+	if pressed and not is_drag and not _safe_rect.has_point(pos):
 		return
 
 	if edit_mode:
@@ -129,13 +136,12 @@ func _handle_pointer(pointer_id: int, pos: Vector2, pressed: bool, is_drag: bool
 				_queue_redraw()
 				return
 
-			if pos.x <= vp_size.x * 0.48 and _joy_touch_id == -1:
+			if pos.x <= _safe_rect.position.x + _safe_rect.size.x * 0.48 and _joy_touch_id == -1:
 				_joy_touch_id = pointer_id
-				var margin_x: float = JOY_RADIUS * _ui_scale + 22.0
-				var margin_y: float = JOY_RADIUS * _ui_scale + 22.0
+				var margin: float = (JOY_RADIUS + 22.0) * _effective_scale
 				_joy_center = Vector2(
-					clampf(pos.x, margin_x, vp_size.x * 0.45),
-					clampf(pos.y, margin_y, vp_size.y - margin_y)
+					clampf(pos.x, _safe_rect.position.x + margin, _safe_rect.position.x + _safe_rect.size.x * 0.45),
+					clampf(pos.y, _safe_rect.position.y + margin, _safe_rect.end.y - margin)
 				)
 				_joy_knob_offset = Vector2.ZERO
 				_joy_alpha = 1.0
@@ -156,7 +162,7 @@ func _handle_pointer(pointer_id: int, pos: Vector2, pressed: bool, is_drag: bool
 				_queue_redraw()
 	else:
 		if pointer_id == _joy_touch_id:
-			var max_r: float = JOY_RADIUS * _ui_scale
+			var max_r: float = JOY_RADIUS * _effective_scale
 			var delta_vec: Vector2 = pos - _joy_center
 			if delta_vec.length() > max_r:
 				delta_vec = delta_vec.normalized() * max_r
@@ -216,22 +222,23 @@ func _release_all_inputs() -> void:
 
 
 func _get_button_center(btn_name: StringName) -> Vector2:
-	var vp: Vector2 = _canvas.size if _canvas != null else Vector2(1280.0, 720.0)
 	var base: Vector2 = Vector2.ZERO
 	match btn_name:
 		&"jump":
-			base = vp + Vector2(-108.0, -112.0) * _ui_scale
+			base = Vector2(-108.0, -112.0)
 		&"grab":
-			base = vp + Vector2(-220.0, -88.0) * _ui_scale
+			base = Vector2(-220.0, -88.0)
 		&"crouch":
-			base = vp + Vector2(-118.0, -220.0) * _ui_scale
-	return base + (_button_offsets.get(btn_name, Vector2.ZERO) as Vector2)
+			base = Vector2(-118.0, -220.0)
+	var center: Vector2 = _safe_rect.end + base * _effective_scale + (_button_offsets.get(btn_name, Vector2.ZERO) as Vector2)
+	var edge: Vector2 = Vector2.ONE * float(_button_radii[btn_name]) * _effective_scale * 1.18
+	return center.clamp(_safe_rect.position + edge, _safe_rect.end - edge)
 
 
 func _find_button_at(pos: Vector2) -> StringName:
 	for btn_name in [&"jump", &"grab", &"crouch"]:
 		var center: Vector2 = _get_button_center(btn_name)
-		var r: float = float(_button_radii[btn_name]) * _ui_scale * 1.18
+		var r: float = float(_button_radii[btn_name]) * _effective_scale * 1.18
 		if pos.distance_to(center) <= r:
 			return btn_name
 	return &""
@@ -243,8 +250,8 @@ func _on_canvas_draw() -> void:
 
 	# Draw floating virtual joystick (subtle idle hint on touch if not touched, full ring when active).
 	if _joy_alpha > 0.01:
-		var r: float = JOY_RADIUS * _ui_scale
-		var kr: float = JOY_KNOB_RADIUS * _ui_scale
+		var r: float = JOY_RADIUS * _effective_scale
+		var kr: float = JOY_KNOB_RADIUS * _effective_scale
 		var fill_col: Color = Color(0.08, 0.10, 0.14, _ui_opacity * 0.55 * _joy_alpha)
 		var rim_col: Color = Color(0.86, 0.90, 0.98, _ui_opacity * 1.1 * _joy_alpha)
 		_canvas.draw_circle(_joy_center, r, fill_col)
@@ -255,7 +262,7 @@ func _on_canvas_draw() -> void:
 	# Draw right-hand translucent action buttons with procedural minimalist icons.
 	for btn_name in [&"jump", &"grab", &"crouch"]:
 		var center: Vector2 = _get_button_center(btn_name)
-		var r: float = float(_button_radii[btn_name]) * _ui_scale
+		var r: float = float(_button_radii[btn_name]) * _effective_scale
 		var pressed: bool = bool(_button_pressed.get(btn_name, false))
 		var alpha_mult: float = 1.65 if pressed else 1.0
 		var bg_col: Color = Color(0.07, 0.09, 0.13, clampf(_ui_opacity * 0.72 * alpha_mult, 0.0, 0.85))
@@ -303,6 +310,16 @@ func _queue_redraw() -> void:
 		_canvas.queue_redraw()
 
 
+func _update_layout() -> void:
+	_safe_rect = ScreenLayout.safe_rect(get_viewport()).intersection(Rect2(Vector2.ZERO, _canvas.size))
+	_effective_scale = minf(_ui_scale, minf(_safe_rect.size.x / 540.0, _safe_rect.size.y / 410.0))
+	cancel_touches()
+
+
+func _connect_mobile_layout() -> void:
+	GameManager.mobile_layout_changed.connect(_update_layout)
+
+
 func _load_layout() -> void:
 	var sm: Node = get_node_or_null("/root/SaveManager")
 	if sm == null:
@@ -334,4 +351,4 @@ func _save_layout() -> void:
 func _on_settings_changed(key: String, _value: Variant) -> void:
 	if key == "touch_layout":
 		_load_layout()
-		_queue_redraw()
+		_update_layout()

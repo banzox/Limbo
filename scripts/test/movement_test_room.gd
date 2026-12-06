@@ -753,12 +753,14 @@ func _build_hud() -> void:
 
 	# Subtle diegetic oxygen bar shown only while submerged/recovering
 	_oxygen_bar_bg = ColorRect.new()
-	_oxygen_bar_bg.position = Vector2(24.0, 22.0)
 	_oxygen_bar_bg.size = Vector2(120.0, 6.0)
 	_oxygen_bar_bg.color = Color(0.05, 0.06, 0.09, 0.55)
 	_oxygen_bar_bg.visible = false
 	_oxygen_bar_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_hud.add_child(_oxygen_bar_bg)
+	get_viewport().size_changed.connect(_position_oxygen_bar)
+	GameManager.mobile_layout_changed.connect(_position_oxygen_bar)
+	_position_oxygen_bar()
 
 	_oxygen_bar_fill = ColorRect.new()
 	_oxygen_bar_fill.position = Vector2(2.0, 1.5)
@@ -783,6 +785,10 @@ func _build_hud() -> void:
 	_debug_label = Label.new()
 	_debug_label.add_theme_font_size_override("font_size", 13)
 	_debug_panel.add_child(_debug_label)
+
+
+func _position_oxygen_bar() -> void:
+	_oxygen_bar_bg.position = ScreenLayout.safe_rect(get_viewport()).position + Vector2(24.0, 22.0)
 
 
 func _apply_light_quality(preset: int) -> void:
