@@ -548,7 +548,7 @@ func _process_ladder_climb(delta: float, input_vec: Vector2, jump_just_pressed: 
 		_set_state(State.FALL)
 		return
 
-	global_position.x = lerpf(global_position.x, _active_ladder.global_position.x, 12.0 * delta)
+	global_position.x = lerpf(global_position.x, _active_ladder.global_position.x, 1.0 - exp(-12.0 * delta))
 	var climb_vy: float = input_vec.y * LADDER_SPEED
 	global_position.y += climb_vy * delta
 	if absf(climb_vy) > 5.0:
@@ -747,11 +747,11 @@ func _process_swim_surface(delta: float, input_vec: Vector2, jump_just_pressed: 
 		facing_dir = signf(input_vec.x)
 
 	var target_vx: float = input_vec.x * SWIM_SPEED + _active_water.current_velocity.x * 0.45
-	velocity.x = lerpf(velocity.x, target_vx, 6.5 * delta)
+	velocity.x = lerpf(velocity.x, target_vx, 1.0 - exp(-6.5 * delta))
 
 	var target_y: float = surf_y + 44.0
 	var vy_spring: float = clampf((target_y - global_position.y) * 9.5, -220.0, 220.0)
-	velocity.y = lerpf(velocity.y, vy_spring, 10.0 * delta)
+	velocity.y = lerpf(velocity.y, vy_spring, 1.0 - exp(-10.0 * delta))
 
 	oxygen = minf(MAX_OXYGEN, oxygen + delta * 12.0)
 	oxygen_changed.emit(oxygen / MAX_OXYGEN)
@@ -787,7 +787,7 @@ func _process_swim_dive(delta: float, input_vec: Vector2) -> void:
 	var desired_vel: Vector2 = input_vec * (SWIM_SPEED * 0.92) + _active_water.current_velocity * 0.45
 	if absf(input_vec.y) < 0.15:
 		desired_vel.y -= 16.0
-	velocity = velocity.lerp(desired_vel, 6.0 * delta)
+	velocity = velocity.lerp(desired_vel, 1.0 - exp(-6.0 * delta))
 
 	var in_air_pocket: bool = _is_in_air_pocket()
 	if in_air_pocket:

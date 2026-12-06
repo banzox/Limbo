@@ -140,6 +140,16 @@ func _test_pursuit() -> void:
 	await _hold(Vector2.ZERO, {}, 8)
 	var start_x: float = giant.global_position.x
 	_assert(giant.call(&"get_phase_name") == &"REVEAL", "Entering the forest trail reveals the giant")
+	await _frames(30)
+	var bell: Node2D = current_scene.get_node_or_null("EchoBell_741") as Node2D
+	_assert(bell != null, "Forest echo bell is present")
+	if bell != null:
+		bell.global_position = _boy.global_position
+		await _hold(Vector2.ZERO, {"grab": true}, 1)
+		await _frames(2)
+		_assert(giant.call(&"get_phase_name") == &"DISTRACTED", "Ringing the nearby bell distracts the giant")
+		await _hold(Vector2.ZERO, {}, 130)
+		_assert(giant.call(&"get_phase_name") == &"PURSUIT", "The giant resumes its pursuit after the distraction")
 	for frame: int in range(250):
 		if giant.call(&"get_phase_name") == &"WINDUP":
 			break

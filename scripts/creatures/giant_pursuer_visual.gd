@@ -3,10 +3,10 @@ extends Node2D
 
 const ATLAS_PATH: String = "res://assets/creatures/colossus_atlas.webp"
 const ATLAS_RESCALE: float = 832.0 / 1254.0
-const BODY: Rect2 = Rect2(164, 19, 330, 595)
-const HEAD: Rect2 = Rect2(616, 25, 502, 454)
-const ARM: Rect2 = Rect2(220, 625, 200, 613)
-const LEG: Rect2 = Rect2(737, 638, 381, 598)
+const BODY: Rect2 = Rect2(110, 16, 457, 547)
+const HEAD: Rect2 = Rect2(707, 39, 449, 475)
+const ARM: Rect2 = Rect2(206, 611, 214, 630)
+const LEG: Rect2 = Rect2(727, 619, 399, 596)
 const FAR_SIDE: Color = Color("#89928f")
 const EYE: Color = Color("#ffbe72")
 
@@ -29,19 +29,19 @@ var _chain: bool = false
 
 func _ready() -> void:
 	_atlas = load(ATLAS_PATH) as Texture2D
-	var back_leg: Sprite2D = _add_piece(self, LEG, Vector2(107, 565), 0.146)
+	var back_leg: Sprite2D = _add_piece(self, LEG, Vector2(106, 555), 0.146)
 	back_leg.self_modulate = FAR_SIDE
 	_legs.append(back_leg)
-	_legs.append(_add_piece(self, LEG, Vector2(107, 565), 0.155))
+	_legs.append(_add_piece(self, LEG, Vector2(106, 555), 0.155))
 
 	_hips = Node2D.new()
 	add_child(_hips)
-	_back_arm = _add_piece(_hips, ARM, Vector2(72, 39), 0.154)
+	_back_arm = _add_piece(_hips, ARM, Vector2(95, 38), 0.154)
 	_back_arm.position = Vector2(-6, -74)
 	_back_arm.self_modulate = FAR_SIDE
-	_add_piece(_hips, BODY, Vector2(164, 509), 0.192)
-	_head = _add_piece(_hips, HEAD, Vector2(289, 256), 0.158)
-	_front_arm = _add_piece(_hips, ARM, Vector2(72, 39), 0.175)
+	_add_piece(_hips, BODY, Vector2(235, 493), 0.192)
+	_head = _add_piece(_hips, HEAD, Vector2(251, 253), 0.158)
+	_front_arm = _add_piece(_hips, ARM, Vector2(95, 38), 0.175)
 	_eye = ProceduralArt.build_additive_glow_sprite(48.0, Color(EYE, 0.68), 96, 2.0)
 	add_child(_eye)
 
@@ -91,7 +91,7 @@ func update_pose(delta: float, stride: float, speed: float, attack: float, pinne
 		leg.position = Vector2((index * 2.0 - 1.0) * 15.0 + travel * _stride_blend, -lift * _stride_blend)
 		leg.rotation = clampf(-travel * _stride_blend * 0.005, -0.24, 0.24) + pinned * (0.14 if index == 0 else -0.11)
 
-	_eye.position = _hips.transform * (_head.transform * (Vector2(137.0, 23.0) * ATLAS_RESCALE))
+	_eye.position = _hips.transform * (_head.transform * (Vector2(121.0, 7.0) * ATLAS_RESCALE))
 	_eye.self_modulate.a = 0.54 + 0.41 * maxf(swipe, windup)
 	_eye.scale = Vector2.ONE * (0.36 + windup * 0.275)
 	_trap_time = -1.0

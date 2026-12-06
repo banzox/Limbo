@@ -166,6 +166,13 @@ func _build_pursuits() -> void:
 		Vector2(3445, 438), Vector2(3547, 500), Vector2(3620, 500),
 	]), GiantPursuer.Trap.SLUICE, func() -> bool: return basin_sluice.latched)
 	add_child(_pursuer)
+	for bell_position: Vector2 in [Vector2(741, 460), Vector2(1810, 400), Vector2(3535, 570)]:
+		var bell: EchoBell = EchoBell.new()
+		bell.name = "EchoBell_%d" % int(bell_position.x)
+		bell.position = bell_position
+		bell.player = boy
+		bell.pursuer = _pursuer
+		add_child(bell)
 
 
 func _on_ember_recovered(id: String) -> void:

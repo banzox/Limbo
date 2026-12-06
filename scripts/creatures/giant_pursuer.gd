@@ -1,7 +1,7 @@
 class_name GiantPursuer
 extends Node2D
 
-enum Phase { DORMANT, REVEAL, PURSUIT, WINDUP, SWING, APPROACH_TRAP, PINNED, RETREAT }
+enum Phase { DORMANT, REVEAL, PURSUIT, WINDUP, SWING, DISTRACTED, APPROACH_TRAP, PINNED, RETREAT }
 enum Trap { TUNNEL, COUNTERWEIGHT, SLUICE }
 
 class Encounter:
@@ -65,6 +65,7 @@ func threat() -> float:
 		Phase.REVEAL: return 0.45
 		Phase.PURSUIT: return 0.72
 		Phase.WINDUP, Phase.SWING: return 1.0
+		Phase.DISTRACTED: return 0.5
 		Phase.APPROACH_TRAP: return 0.58
 		Phase.PINNED: return 0.42
 		Phase.RETREAT: return 0.18
@@ -73,6 +74,15 @@ func threat() -> float:
 
 func get_phase_name() -> StringName:
 	return StringName(Phase.keys()[phase])
+
+
+func distract(sound_position: Vector2) -> bool:
+	if phase != Phase.PURSUIT and phase != Phase.WINDUP:
+		return false
+	if global_position.distance_to(sound_position) > 540.0:
+		return false
+	_enter(Phase.DISTRACTED)
+	return true
 
 
 func _physics_process(delta: float) -> void:
@@ -105,6 +115,9 @@ func _physics_process(delta: float) -> void:
 			if _can_reach_target(STRIKE_REACH):
 				target.die(&"giant", Vector2(175.0, -75.0))
 			if _clock >= 0.24:
+				_enter(Phase.PURSUIT)
+		Phase.DISTRACTED:
+			if _clock >= maxf(0.75, 2.1 - _next * 0.55):
 				_enter(Phase.PURSUIT)
 		Phase.APPROACH_TRAP:
 			motion = maxf(245.0, encounter.speed * 1.55)
@@ -142,6 +155,8 @@ func _physics_process(delta: float) -> void:
 	elif phase == Phase.SWING:
 		attack = 1.0 - smoothstep(0.0, 0.24, _clock)
 	var pinned: float = 1.0 - smoothstep(0.18, 0.76, _clock) if phase == Phase.PINNED else 0.0
+	if phase == Phase.DISTRACTED:
+		pinned = 0.35 + 0.12 * sin(_clock * 4.0)
 	_visual.update_pose(delta, _motion_phase, distance_moved / maxf(delta, 0.001), attack, pinned, phase == Phase.RETREAT)
 	if phase == Phase.PINNED:
 		_visual.show_trap(TRAP_TINTS[encounter.trap], encounter.trap == Trap.COUNTERWEIGHT, _clock)
