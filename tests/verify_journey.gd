@@ -78,6 +78,14 @@ func _verify() -> void:
 	_assert((_save.call(&"get_checkpoint", JOURNEY_ID) as Dictionary).get("id") == "cp_chasm",
 		"Lantern stores the checkpoint in a real journey")
 
+	boy.respawn_at(Vector2(2574.0, 179.0))
+	await _physics(2)
+	_press("Pause")
+	_press("RetryCheckpoint")
+	await _physics(2)
+	_assert(absf(boy.position.x - 2610.0) < 4.0 and not paused, "Retry Checkpoint returns to the lantern")
+	_assert((_save.call(&"get_collectibles", JOURNEY_ID) as Array).has("tunnel"), "Retry keeps recovered embers")
+
 	_press("Pause")
 	_press("ReturntoTitle")
 	await _frames(3)

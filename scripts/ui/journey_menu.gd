@@ -83,6 +83,11 @@ func resume_game() -> void:
 	GameManager.set_state(GameManager.GameState.PLAYING)
 
 
+func _retry_checkpoint() -> void:
+	resume_game()
+	GameManager.respawn_immediately()
+
+
 func show_completion(embers: int, total: int) -> void:
 	_ember_count = embers
 	_ember_total = total
@@ -190,6 +195,7 @@ func _build_dialog(next_page: Page) -> void:
 		Page.PAUSE:
 			content.add_child(_make_label("Paused", 44, INK, TITLE_FONT))
 			_add_action(content, "Resume", resume_game)
+			_add_action(content, "Retry Checkpoint", _retry_checkpoint)
 			_add_action(content, "Settings", _show_page.bind(Page.SETTINGS))
 			_add_action(content, "Return to Title", GameManager.open_title)
 		Page.SETTINGS:

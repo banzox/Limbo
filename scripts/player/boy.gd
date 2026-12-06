@@ -216,7 +216,8 @@ func die(cause: StringName = &"spike", impulse: Vector2 = Vector2.ZERO) -> void:
 		gm.call(&"request_camera_shake", 0.55, 0.35)
 
 	var poses: Dictionary = rig.get_bone_world_poses() if rig != null else {}
-	call_deferred(&"_spawn_ragdoll", poses, death_vel, facing_dir, cause, impulse)
+	var pose_facing: float = rig.facing_dir if rig != null else facing_dir
+	call_deferred(&"_spawn_ragdoll", poses, death_vel, pose_facing, cause, impulse)
 
 	if gm != null:
 		gm.call(&"on_player_died", cause, global_position)
@@ -844,6 +845,7 @@ func _update_rig(delta: float) -> void:
 		"facing": facing_dir,
 		"push_effort": _push_effort,
 		"climb_phase": _ladder_climb_phase,
+		"mantle_progress": clampf(_ledge_climb_timer / 0.30, 0.0, 1.0) if state == State.LEDGE_CLIMB else 0.0,
 		"poi_world_override": poi_override,
 	})
 
@@ -941,7 +943,7 @@ func _is_in_air_pocket() -> bool:
 	return false
 
 
-func _on_foot_planted(_side: int) -> void:
+func _on_foot_planted(side: int) -> void:
 	if state == State.DEAD or state == State.LADDER_CLIMB:
 		return
 	var surf: SurfaceTag.SurfaceType = get_surface_under_feet()
@@ -949,8 +951,12 @@ func _on_foot_planted(_side: int) -> void:
 	var am: Node = get_node_or_null("/root/AudioManager")
 	if am != null:
 		am.call(&"play_footstep", int(surf), intensity)
+	var feet: Dictionary = rig.get_foot_ik_targets()
+	var foot_point: Vector2 = feet["left" if side == 0 else "right"]
+	if surf == SurfaceTag.SurfaceType.WATER and _active_water != null:
+		_active_water.splash_at(foot_point.x, 34.0)
 	if absf(velocity.x) > 150.0 or surf == SurfaceTag.SurfaceType.WATER:
-		_spawn_puff(global_position, Vector2(-facing_dir * 22.0, -14.0), 4.2)
+		_spawn_puff(foot_point + Vector2(0.0, 2.0), Vector2(-facing_dir * 22.0, -14.0), 4.2)
 
 
 func _setup_puff_pool() -> void:

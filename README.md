@@ -1,12 +1,12 @@
 # Umbra: Toward the Light
 
-Umbra is an original atmospheric 2D puzzle-platformer. Begin or continue your journey from the title screen. Cross the eight areas of the existing room, evade the stalkers, and restore the beacon. Three optional embers can be recovered along the route. A counterweight gate on the bridge responds to the weight of the crate. Four lanterns save your position. Embers remain recovered after death or when you return to the title. The viaduct, grotto and sanctuary each have their own scenery.
+Umbra is an original atmospheric 2D puzzle-platformer. Niran is the lantern courier, with an original painted teal coat, copper scarf, and a joint-driven costume. Begin or continue your journey from the title screen. Cross the eight areas of the existing room, evade the stalkers, and restore the beacon. Three optional embers can be recovered along the route. A counterweight gate on the bridge responds to the weight of the crate. Four lanterns save your position. Embers remain recovered after death or when you return to the title. The viaduct, grotto and sanctuary each have their own scenery.
 
 ## Run
 
 Import `project.godot` in Godot **4.4**, then press **Play**. Umbra uses GL Compatibility, targets 60 FPS, and includes Low, Medium, and High graphics profiles. Settings on the title and pause screens also control frame rate, audio, camera shake, and vibration.
 
-- **Touch** — drag the floating stick on the left. The right-side buttons jump, grab, and crouch or dive. Tap the pause icon to open settings or return to the title.
+- **Touch** — drag the floating stick on the left. The right-side buttons jump, grab, and crouch or dive. Tap the pause icon to retry the checkpoint, open settings, or return to the title.
 - **Keyboard** — A/D or arrows to move, W/S to climb, Space to jump, Shift/E/F to grab, C or Ctrl to crouch or dive, Esc to pause, and R to respawn. F1 toggles telemetry in debug builds and F2 toggles the touch overlay.
 - **Gamepad** — left stick or D-pad to move, A to jump, X or RT to grab, B to crouch or dive, and Start to pause.
 

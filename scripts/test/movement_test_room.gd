@@ -804,7 +804,7 @@ func _add_solid_poly(parent_node: Node2D, node_name: String, pts: PackedVector2A
 		lip.width = 2.0
 		lip.default_color = Color(stone, 0.70)
 		body.add_child(lip)
-		_add_surface_striations(body, a, b, stone, surf == SurfaceTag.SurfaceType.WOOD, i)
+		_add_surface_striations(body, lip.points, stone, surf == SurfaceTag.SurfaceType.WOOD, i)
 
 	if not _safe_graphics and node_name in [
 		"Zone2_TunnelCeiling", "Zone3_LedgeA", "Zone3_LedgeB",
@@ -822,24 +822,30 @@ func _add_solid_poly(parent_node: Node2D, node_name: String, pts: PackedVector2A
 	return body
 
 
-func _add_surface_striations(body: Node2D, a: Vector2, b: Vector2, color: Color, wood: bool, span: int) -> void:
+func _add_surface_striations(body: Node2D, edge: PackedVector2Array, color: Color, wood: bool, span: int) -> void:
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 	rng.seed = hash(str(body.name) + str(span))
+	var a: Vector2 = edge[0]
+	var b: Vector2 = edge[edge.size() - 1]
 	var width: float = b.x - a.x
-	var count: int = clampi(int(width / 17.0), 1, 30)
+	var count: int = clampi(int(width / 15.0), 1, 30)
 	var detail: GroundMarks = GroundMarks.new()
-	var slices: PackedVector2Array = PackedVector2Array()
+	detail.edge = edge
+	detail.wood = wood
+	detail.stroke = color
 	for index: int in range(count):
-		var t: float = (float(index) + rng.randf_range(0.17, 0.65)) / float(count)
-		var point: Vector2 = a.lerp(b, t) + Vector2(0.0, rng.randf_range(4.0, 16.0))
-		var direction: Vector2 = Vector2(rng.randf_range(4.0, 26.0), rng.randf_range(0.0, 6.0))
+		var t: float = (float(index) + rng.randf_range(0.16, 0.69)) / float(count)
+		var start: Vector2 = a.lerp(b, t) + Vector2(0.0, rng.randf_range(5.5, 15.0))
+		var across: float = minf(rng.randf_range(5.0, 24.0), b.x - start.x)
+		var branch: PackedVector2Array
 		if wood:
-			direction = Vector2(1.5, rng.randf_range(7.0, 12.0))
-		direction.x = minf(direction.x, b.x - point.x)
-		slices.append(point)
-		slices.append(point + direction)
-	detail.marks = slices
-	detail.stroke = Color(color, 0.4)
+			branch = PackedVector2Array([start, start + Vector2(0.6, 5.0), start + Vector2(1.2, 9.0)])
+		else:
+			branch = PackedVector2Array([
+				start, start + Vector2(across * 0.36, 2.4), start + Vector2(across * 0.62, 1.1),
+				start + Vector2(across, rng.randf_range(2.8, 6.8)),
+			])
+		detail.fissures.append(branch)
 	body.add_child(detail)
 
 

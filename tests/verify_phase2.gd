@@ -42,7 +42,7 @@ func _run_all() -> void:
 
 	_test_parallax_and_post_process()
 	_test_lighting_and_water_shaders()
-	_test_boy_silhouette_upgrades()
+	_test_painted_courier()
 	await _test_reverb_zones_and_adaptive_audio()
 
 	_finish()
@@ -128,14 +128,21 @@ func _test_lighting_and_water_shaders() -> void:
 	_assert(beacon_ray != null, "Distant Beacon has volumetric god ray rect")
 
 
-func _test_boy_silhouette_upgrades() -> void:
+func _test_painted_courier() -> void:
 	_assert(_boy.rig != null, "BoyRig attached")
 	if _boy.rig == null:
 		return
 	var cloak: Polygon2D = _boy.rig.get("_cloak_poly") as Polygon2D
 	var eye_light: PointLight2D = _boy.rig.get("_eye_light") as PointLight2D
 	var wisps: Array = _boy.rig.get("_hair_wisps") as Array
-	_assert(cloak != null and cloak.polygon.size() >= 8, "BoyRig has sculpted dynamic ragged tunic cloak")
+	var coat: Sprite2D = _boy.rig.bone_chest.get_node_or_null("Coat") as Sprite2D
+	var head: Sprite2D = _boy.rig.bone_head.get_node_or_null("Head") as Sprite2D
+	var boot: Sprite2D = _boy.rig.bone_foot_l.get_node_or_null("Boot") as Sprite2D
+	_assert(coat != null and coat.texture is AtlasTexture, "Painted coat is attached to the chest")
+	_assert(head != null and head.texture is AtlasTexture, "Painted face is attached to the head")
+	_assert(boot != null and boot.texture is AtlasTexture, "Painted boots follow animated feet")
+	_assert(cloak != null and cloak.texture != null and cloak.polygon.size() >= 8,
+		"Painted coat hem follows the animated cloth mesh")
 	_assert(eye_light != null and not eye_light.shadow_enabled, "BoyRig has soft shadow-free eye PointLight2D")
 	_assert(wisps.size() == 4, "BoyRig has 4 windswept dynamic hair wisps (got %d)" % wisps.size())
 

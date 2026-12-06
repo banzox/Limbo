@@ -41,6 +41,7 @@ func _run_all() -> void:
 	await _step_physics(4)
 
 	await _test_skeleton_ik_and_head_look()
+	await _test_planted_boots()
 	await _test_run_walk_jump_coyote_buffer()
 	await _test_crouch_crawl_and_ceiling_lock()
 	await _test_ledge_grab_and_mantle()
@@ -109,6 +110,25 @@ func _test_skeleton_ik_and_head_look() -> void:
 	await _step_physics(20)
 	var angle_near_poi: float = _boy.rig.get_head_look_angle_rad()
 	_assert(angle_near_poi < -0.08, "Head-look tilts upward toward nearby POIMarker (angle=%.3f)" % angle_near_poi)
+
+
+func _test_planted_boots() -> void:
+	var input_mgr: Node = root.get_node("InputManager")
+	await _teleport_boy(Vector2(82.0, 399.0))
+	input_mgr.call(&"set_simulated_input", Vector2.RIGHT, {}, true)
+	var stationary_ticks: int = 0
+	var previous_l: float = INF
+	var previous_r: float = INF
+	for index: int in range(39):
+		await _step_physics(1)
+		var left_x: float = _boy.rig.bone_foot_l.global_position.x
+		var right_x: float = _boy.rig.bone_foot_r.global_position.x
+		if _boy.velocity.x > 100.0 and (absf(left_x - previous_l) < 0.65 or absf(right_x - previous_r) < 0.65):
+			stationary_ticks += 1
+		previous_l = left_x
+		previous_r = right_x
+	input_mgr.call(&"clear_simulated_input")
+	_assert(stationary_ticks >= 6, "Running boots hold ground contact between strides (found %d frames)" % stationary_ticks)
 
 
 func _test_run_walk_jump_coyote_buffer() -> void:
