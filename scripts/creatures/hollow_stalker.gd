@@ -44,7 +44,8 @@ func _ready() -> void:
 	_warning_sound.bus = &"SFX"
 	_warning_sound.max_distance = 450.0
 	_warning_sound.attenuation = 1.7
-	_warning_sound.volume_db = -9.0
+	_warning_sound.volume_db = -5.0
+	_warning_sound.pitch_scale = lerpf(1.2, 0.87, inverse_lerp(0.47, 0.65, warning_time))
 	add_child(_warning_sound)
 
 

@@ -48,6 +48,12 @@ func _verify() -> void:
 	_assert(_count_nodes(room, "PointLight2D") == 0 and _count_nodes(room, "LightOccluder2D") == 0,
 		"Mobile compatibility skips dynamic lights and shadows")
 	_assert(_count_shader_materials(room) == 0, "The room renders without custom shader materials in compatibility mode")
+	var landscape: Sprite2D = room.get_node_or_null("AtmosphericBackdrop/Layer1_PaintedLandscapes/Landscape") as Sprite2D
+	_assert(landscape != null and landscape.texture is AtlasTexture,
+		"Mobile compatibility uses the painted parallax")
+	var water: WaterVolume = room.get(&"water_pool") as WaterVolume
+	var surface: Line2D = water.get_node("WaterSurface") as Line2D
+	var initial_surface: PackedVector2Array = surface.points
 	_assert(FileAccess.file_exists(REPORT_PATH), "Startup diagnostic is present while the room settles")
 	var starting_x: float = boy.position.x
 	input.call(&"set_simulated_input", Vector2.RIGHT, {}, true)
@@ -55,9 +61,17 @@ func _verify() -> void:
 		await physics_frame
 	_assert(boy.position.x > starting_x + 20.0 and not bool(input.get(&"input_blocked")),
 		"Game movement responds as soon as the mobile room opens")
+	_assert(surface.points == initial_surface, "Offscreen water skips visual mesh updates")
 	input.call(&"clear_simulated_input")
 	await create_timer(4.2).timeout
 	_assert(not FileAccess.file_exists(REPORT_PATH), "Successful gameplay clears the startup diagnostic")
+	if DisplayServer.get_name() != "headless":
+		boy.respawn_at(Vector2(3810.0, 580.0))
+		var camera: CinematicCamera = room.get_node("CinematicCamera") as CinematicCamera
+		camera.snap_to_target()
+		for frame: int in range(12):
+			await physics_frame
+		_assert(surface.points != initial_surface, "Visible basin updates its wave silhouette")
 	game.call(&"open_title")
 	await process_frame
 	await process_frame

@@ -14,6 +14,10 @@ const BACKDROP_SCENE: PackedScene = preload("res://scenes/environment/parallax_b
 const POST_PROCESS_SCENE: PackedScene = preload("res://scenes/environment/post_process_layer.tscn")
 const WIND_SWAY_SHADER: Shader = preload("res://shaders/wind_sway.gdshader")
 const GOD_RAYS_SHADER: Shader = preload("res://shaders/god_rays.gdshader")
+const LIMESTONE: Texture2D = preload("res://assets/terrain/limestone.webp")
+const FOREST_EARTH: Texture2D = preload("res://assets/terrain/forest_earth.webp")
+const WET_STONE: Texture2D = preload("res://assets/terrain/wet_stone.webp")
+const OLD_OAK: Texture2D = preload("res://assets/terrain/old_oak.webp")
 
 var boy: Boy = null
 var camera: CinematicCamera = null
@@ -89,6 +93,7 @@ func _ready() -> void:
 	basin_sluice.player = boy
 	_build_hud()
 	_restore_journey()
+	backdrop.journey_x = boy.global_position.x
 	_build_encounters()
 
 	_menu = JourneyMenu.new()
@@ -228,11 +233,16 @@ func _process(delta: float) -> void:
 
 		var wet: float = 1.0 if boy.state == Boy.State.SWIM_DIVE else 0.0
 		_underwater = lerpf(_underwater, wet, 1.0 - exp(-4.5 * delta))
+		AudioManager.set_underwater_mix(_underwater)
 		if post_process != null:
 			post_process.set_underwater(_underwater)
 		backdrop.underwater = _underwater
+		backdrop.journey_x = bx
 		var warm: float = smoothstep(4100.0, 4496.0, bx)
 		var pool: float = smoothstep(3160.0, 3450.0, bx) * (1.0 - smoothstep(3970.0, 4130.0, bx))
+		var tunnel: float = smoothstep(785.0, 896.0, bx) * (1.0 - smoothstep(1015.0, 1115.0, bx))
+		var arcade: float = smoothstep(2110.0, 2290.0, bx) * (1.0 - smoothstep(2570.0, 2760.0, bx))
+		AudioManager.set_wind_shelter(maxf(maxf(tunnel, arcade * 0.65), maxf(pool * 0.82, warm * 0.5)))
 		_ambient.color = Color("#b9d0cc").lerp(Color("#96b7ce"), pool).lerp(Color("#e9c49a"), warm)
 
 
@@ -503,7 +513,9 @@ func _build_ruin_landmarks() -> void:
 		ruins.add_child(arch)
 
 	var cavern: Polygon2D = Polygon2D.new()
-	cavern.color = Color("#15262f")
+	cavern.color = Color("#6a8594")
+	cavern.texture = WET_STONE
+	cavern.texture_repeat = CanvasItem.TEXTURE_REPEAT_MIRROR
 	cavern.polygon = PackedVector2Array([
 		Vector2(3240, 88), Vector2(3405, -112), Vector2(3970, -110), Vector2(4150, 102),
 		Vector2(4045, 188), Vector2(3990, 134), Vector2(3948, 203), Vector2(3860, 127),
@@ -585,6 +597,14 @@ func _build_mechanics() -> void:
 	climb_ladder.top_exit_offset = 35.0
 	climb_ladder.position = Vector2(2364.0, 400.0)
 	mech_root.add_child(climb_ladder)
+
+	var arcade_wind: AmbientSoundEmitter = AmbientSoundEmitter.new()
+	arcade_wind.name = "Zone5_AqueductWind"
+	arcade_wind.stream_key = &"amb_aqueduct"
+	arcade_wind.position = Vector2(2400.0, 269.0)
+	arcade_wind.audible_distance = 575.0
+	arcade_wind.target_volume_db = -10.0
+	mech_root.add_child(arcade_wind)
 
 	# Zone 6 Chasm safety escape ladder + checkpoint + PhysicsRope
 	var escape_ladder: ClimbableLadder = LADDER_SCENE.instantiate() as ClimbableLadder
@@ -797,10 +817,19 @@ func _add_solid_poly(parent_node: Node2D, node_name: String, pts: PackedVector2A
 
 	var vis_poly: Polygon2D = Polygon2D.new()
 	vis_poly.polygon = vis_pts
-	vis_poly.color = Color(0.042, 0.039, 0.044, 1.0) if surf == SurfaceTag.SurfaceType.WOOD else Color(0.028, 0.033, 0.042, 1.0)
+	vis_poly.texture = _terrain_texture(surf, node_name)
+	vis_poly.texture_repeat = CanvasItem.TEXTURE_REPEAT_MIRROR
+	var top_y: float = INF
+	for point: Vector2 in vis_pts:
+		top_y = minf(top_y, point.y)
+	var shading: PackedColorArray = PackedColorArray()
+	for point: Vector2 in vis_pts:
+		var light: float = lerpf(0.92, 0.35, smoothstep(30.0, 390.0, point.y - top_y))
+		shading.append(Color(light, light, light))
+	vis_poly.vertex_colors = shading
 	body.add_child(vis_poly)
 
-	var stone: Color = Color("#35454a") if surf != SurfaceTag.SurfaceType.WOOD else Color("#6b5b4d")
+	var stone: Color = Color("#5c7075") if surf != SurfaceTag.SurfaceType.WOOD else Color("#8d7862")
 	for i: int in range(pts.size() - 1):
 		var a: Vector2 = pts[i]
 		var b: Vector2 = pts[i + 1]
@@ -827,6 +856,16 @@ func _add_solid_poly(parent_node: Node2D, node_name: String, pts: PackedVector2A
 
 	parent_node.add_child(body)
 	return body
+
+
+func _terrain_texture(surface: int, body_name: String) -> Texture2D:
+	if body_name.begins_with("Zone7_"):
+		return WET_STONE
+	if surface == SurfaceTag.SurfaceType.WOOD:
+		return OLD_OAK
+	if surface == SurfaceTag.SurfaceType.DIRT or body_name == "Zone1_Terrain":
+		return FOREST_EARTH
+	return LIMESTONE
 
 
 func _add_surface_striations(body: Node2D, edge: PackedVector2Array, color: Color, wood: bool, span: int) -> void:

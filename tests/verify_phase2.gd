@@ -67,11 +67,14 @@ func _test_audio_phase2_features() -> void:
 	if am == null:
 		return
 
-	for key in [&"amb_wind", &"amb_water", &"amb_cavern_drip", &"amb_tension_low", &"amb_score_light"]:
-		var has_it: bool = bool(am.call(&"has_stream", key))
-		_assert(has_it, "Phase 2 looping audio stream synthesized: %s" % String(key))
-		var wav: AudioStreamWAV = am.call(&"get_stream", key) as AudioStreamWAV
-		_assert(wav != null and wav.loop_mode == AudioStreamWAV.LOOP_FORWARD, "Stream configured as LOOP_FORWARD: %s" % String(key))
+	for key: StringName in [&"amb_wind", &"amb_aqueduct", &"amb_water", &"amb_cavern_drip", &"amb_score_light"]:
+		var loop: AudioStreamOggVorbis = am.call(&"get_stream", key) as AudioStreamOggVorbis
+		_assert(loop != null and loop.loop and loop.get_length() >= 10.0, "Extended ambience loop is ready: %s" % key)
+	var tension: AudioStreamWAV = am.call(&"get_stream", &"amb_tension_low") as AudioStreamWAV
+	_assert(tension != null and tension.loop_mode == AudioStreamWAV.LOOP_FORWARD, "Tension stem loops")
+	for cue: StringName in [&"gate_latch", &"sluice_release", &"stalker_warning"]:
+		var sound: AudioStreamOggVorbis = am.call(&"get_stream", cue) as AudioStreamOggVorbis
+		_assert(sound != null and not sound.loop, "Spatial cue plays once: %s" % cue)
 
 	# Verify AudioEffectReverb attached on SFX & Ambience buses and preset switching works
 	var sfx_idx: int = AudioServer.get_bus_index(&"SFX")
@@ -85,6 +88,14 @@ func _test_audio_phase2_features() -> void:
 	am.call(&"set_reverb_preset", 0) # OPEN_AIR
 	_assert(int(am.call(&"get_reverb_preset")) == 0, "Reverb preset resets to OPEN_AIR (0)")
 	_assert(not AudioServer.is_bus_effect_enabled(sfx_idx, 0), "OPEN_AIR bypasses SFX reverb cleanly")
+	var filter: AudioEffectLowPassFilter = AudioServer.get_bus_effect(sfx_idx, 1) as AudioEffectLowPassFilter
+	_assert(filter != null, "The world mix includes an underwater filter")
+	if filter != null:
+		am.call(&"set_underwater_mix", 1.0)
+		_assert(filter.cutoff_hz < 950.0 and AudioServer.is_bus_effect_enabled(sfx_idx, 1),
+			"Submersion muffles the world mix")
+		am.call(&"set_underwater_mix", 0.0)
+		_assert(not AudioServer.is_bus_effect_enabled(sfx_idx, 1), "Surfacing restores the dry mix")
 
 
 func _test_parallax_and_post_process() -> void:

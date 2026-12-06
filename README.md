@@ -2,6 +2,8 @@
 
 Umbra is an original atmospheric 2D puzzle-platformer. Niran is the lantern courier, with an original painted teal coat, copper scarf, and a joint-driven costume. Begin or continue your journey from the title screen. Cross the eight areas of the existing room, evade the stalkers, and restore the beacon. Three optional embers can be recovered along the route. Let the crate settle on the bridge plate, then use Grab near the flooded valve to lift the basin grate. The sanctuary guardian telegraphs its strike, leaving time to crouch past or jump over it. Four lanterns save your position. Embers remain recovered after death or when you return to the title. The viaduct, grotto and sanctuary each have their own scenery.
 
+Painted landscapes crossfade behind the six depth layers as Niran moves between the forest, aqueduct, grotto and sanctuary. Each region has its own ambience. The score develops into an eighteen-second theme near the beacon, and the world mix muffles gradually while Niran dives. The chain, sluice and stalker warnings use positional sound.
+
 ## Run
 
 Import `project.godot` in Godot **4.4**, then press **Play**. Umbra uses GL Compatibility, targets 60 FPS, and includes Low, Medium, and High graphics profiles. Settings on the title and pause screens also control frame rate, audio, camera shake, and vibration.

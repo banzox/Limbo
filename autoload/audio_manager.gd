@@ -11,9 +11,12 @@ enum ReverbPreset {
 
 const SAMPLE_RATE: int = 22050
 const SFX_POOL_SIZE: int = 8
+const SPATIAL_SFX_POOL_SIZE: int = 4
 
 var _sfx_players: Array[AudioStreamPlayer] = []
 var _sfx_cursor: int = 0
+var _spatial_sfx_players: Array[AudioStreamPlayer2D] = []
+var _spatial_sfx_cursor: int = 0
 var _streams: Dictionary = {}
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 
@@ -24,21 +27,27 @@ var _score_player: AudioStreamPlayer = null
 var _reverb_sfx_idx: int = -1
 var _reverb_amb_idx: int = -1
 var _current_reverb_preset: int = ReverbPreset.OPEN_AIR
+var _submersion_filter: AudioEffectLowPassFilter
+var _submersion_effect_indices: Dictionary[int, int] = {}
+var _muffled: bool = false
 
 var _tension_level: float = 0.0
 var _target_tension: float = 0.0
 var _emotional_swell: float = 0.0
 var _target_emotional: float = 0.0
+var _wind_base_db: float = -14.0
+var _wind_shelter: float = 0.0
 
 
 func _ready() -> void:
 	_rng.randomize()
 	_ensure_buses()
 	_setup_reverb_effects()
+	_setup_submersion_filter()
 	_build_sfx_pool()
 	_build_ambient_players()
-	_synthesize_phase1_streams()
-	_synthesize_phase2_streams()
+	_build_sfx_streams()
+	_build_ambience_streams()
 	_apply_saved_volumes()
 	set_reverb_preset(ReverbPreset.OPEN_AIR)
 	if SaveManager != null and not SaveManager.settings_changed.is_connected(_on_settings_changed):
@@ -52,6 +61,9 @@ func _process(delta: float) -> void:
 		_tension_player.volume_db = -60.0 if _tension_level <= 0.01 else lerpf(-34.0, -7.0, _tension_level)
 	if _score_player != null:
 		_score_player.volume_db = -60.0 if _emotional_swell <= 0.01 else lerpf(-32.0, -9.0, _emotional_swell)
+	if _amb_wind_player.playing:
+		_amb_wind_player.volume_db = lerpf(_amb_wind_player.volume_db,
+			_wind_base_db - 14.0 * _wind_shelter, 1.0 - exp(-2.8 * delta))
 
 
 func get_bus_names() -> PackedStringArray:
@@ -83,6 +95,18 @@ func play_sfx(sfx_name: StringName, pitch_jitter: float = 0.08, volume_db: float
 	player.stream = stream
 	player.volume_db = volume_db
 	player.pitch_scale = maxf(0.35, base_pitch + _rng.randf_range(-pitch_jitter, pitch_jitter))
+	player.play()
+
+
+func play_spatial_sfx(sfx_name: StringName, at: Vector2, volume_db: float = 0.0) -> void:
+	var stream: AudioStream = get_stream(sfx_name)
+	if stream == null or _spatial_sfx_players.is_empty():
+		return
+	var player: AudioStreamPlayer2D = _spatial_sfx_players[_spatial_sfx_cursor]
+	_spatial_sfx_cursor = (_spatial_sfx_cursor + 1) % _spatial_sfx_players.size()
+	player.global_position = at
+	player.stream = stream
+	player.volume_db = volume_db
 	player.play()
 
 
@@ -118,9 +142,12 @@ func get_stream(stream_name: StringName) -> AudioStream:
 
 
 func start_level_ambience(preset: String = "forest") -> void:
+	_wind_base_db = -14.0 if preset == "forest" else -20.0
+	_wind_shelter = 0.0
+	set_underwater_mix(0.0)
 	if _amb_wind_player != null and _streams.has(&"amb_wind"):
-		_amb_wind_player.volume_db = -14.0 if preset == "forest" else -19.0
 		if not _amb_wind_player.playing:
+			_amb_wind_player.volume_db = _wind_base_db
 			_amb_wind_player.stream = _streams[&"amb_wind"]
 			_amb_wind_player.play()
 	if _tension_player != null and not _tension_player.playing and _streams.has(&"amb_tension_low"):
@@ -135,6 +162,8 @@ func start_level_ambience(preset: String = "forest") -> void:
 
 func stop_sfx() -> void:
 	for player: AudioStreamPlayer in _sfx_players:
+		player.stop()
+	for player: AudioStreamPlayer2D in _spatial_sfx_players:
 		player.stop()
 
 
@@ -152,6 +181,24 @@ func set_reverb_preset(preset: int) -> void:
 
 func get_reverb_preset() -> int:
 	return _current_reverb_preset
+
+
+func set_wind_shelter(amount: float) -> void:
+	_wind_shelter = clampf(amount, 0.0, 1.0)
+
+
+func set_underwater_mix(amount: float) -> void:
+	if _submersion_filter == null:
+		return
+	var submerged: bool = amount >= 0.035
+	if submerged != _muffled:
+		_muffled = submerged
+		for bus: int in _submersion_effect_indices:
+			AudioServer.set_bus_effect_enabled(bus, _submersion_effect_indices[bus], _muffled)
+	if _muffled:
+		var cutoff: float = lerpf(20500.0, 820.0, clampf(amount, 0.0, 1.0))
+		if absf(_submersion_filter.cutoff_hz - cutoff) > 24.0:
+			_submersion_filter.cutoff_hz = cutoff
 
 
 func set_tension(level: float) -> void:
@@ -186,6 +233,17 @@ func _setup_reverb_effects() -> void:
 	_reverb_amb_idx = _ensure_reverb_on_bus(&"Ambience")
 
 
+func _setup_submersion_filter() -> void:
+	_submersion_filter = AudioEffectLowPassFilter.new()
+	_submersion_filter.cutoff_hz = 20500.0
+	for bus_name: StringName in [&"Ambience", &"SFX"]:
+		var bus: int = AudioServer.get_bus_index(bus_name)
+		var effect: int = AudioServer.get_bus_effect_count(bus)
+		AudioServer.add_bus_effect(bus, _submersion_filter)
+		AudioServer.set_bus_effect_enabled(bus, effect, false)
+		_submersion_effect_indices[bus] = effect
+
+
 func _ensure_reverb_on_bus(bus_name: StringName) -> int:
 	var idx: int = AudioServer.get_bus_index(bus_name)
 	if idx < 0:
@@ -209,6 +267,7 @@ func _apply_reverb_to_bus(bus_name: StringName, fx_idx: int, preset: int) -> voi
 		AudioServer.set_bus_effect_enabled(bus_idx, fx_idx, false)
 		return
 	AudioServer.set_bus_effect_enabled(bus_idx, fx_idx, true)
+	rev.hipass = 0.05 if preset == ReverbPreset.UNDERWATER else 0.0
 	match preset:
 		ReverbPreset.CAVE:
 			rev.room_size = 0.78
@@ -225,7 +284,7 @@ func _apply_reverb_to_bus(bus_name: StringName, fx_idx: int, preset: int) -> voi
 		ReverbPreset.UNDERWATER:
 			rev.room_size = 0.56
 			rev.damping = 0.88
-			rev.hipass = 0.05
+			rev.spread = 0.50
 			rev.wet = 0.52
 			rev.dry = 0.55
 
@@ -237,6 +296,14 @@ func _build_sfx_pool() -> void:
 		player.bus = &"SFX"
 		add_child(player)
 		_sfx_players.append(player)
+	for i: int in range(SPATIAL_SFX_POOL_SIZE):
+		var player: AudioStreamPlayer2D = AudioStreamPlayer2D.new()
+		player.name = "SpatialSFX_%d" % i
+		player.bus = &"SFX"
+		player.max_distance = 620.0
+		player.attenuation = 1.35
+		add_child(player)
+		_spatial_sfx_players.append(player)
 
 
 func _build_ambient_players() -> void:
@@ -268,7 +335,7 @@ func _on_settings_changed(key: String, _value: Variant) -> void:
 		_apply_saved_volumes()
 
 
-func _synthesize_phase1_streams() -> void:
+func _build_sfx_streams() -> void:
 	# Surface footsteps
 	_streams[&"step_dirt"] = _gen_noise_burst(0.085, 130.0, 0.42, 0.35, 0.25)
 	_streams[&"step_stone"] = _gen_noise_burst(0.065, 190.0, 0.52, 0.55, 0.18)
@@ -281,21 +348,23 @@ func _synthesize_phase1_streams() -> void:
 	_streams[&"jump"] = _gen_whoosh(0.14, 150.0, 340.0, 0.32)
 	_streams[&"land_soft"] = _gen_noise_burst(0.11, 105.0, 0.65, 0.35, 0.28)
 	_streams[&"land_heavy"] = _gen_noise_burst(0.19, 78.0, 0.85, 0.45, 0.35)
-	_streams[&"stalker_warning"] = _gen_noise_burst(0.36, 145.0, 0.25, 0.43, 0.07)
+	_streams[&"stalker_warning"] = preload("res://assets/audio/stalker_hiss.ogg")
 	_streams[&"grab"] = _gen_noise_burst(0.055, 220.0, 0.38, 0.42, 0.15)
 	_streams[&"splash"] = _gen_water_step(0.32, 0.55)
 	_streams[&"bubble"] = _gen_bubble(0.14, 0.32)
 	_streams[&"checkpoint"] = _gen_chime(0.72, 330.0, 495.0, 0.30)
-	_streams[&"gate_latch"] = _gen_chime(0.24, 148.0, 377.0, 0.52)
+	_streams[&"gate_latch"] = preload("res://assets/audio/chain_release.ogg")
+	_streams[&"sluice_release"] = preload("res://assets/audio/sluice_release.ogg")
 	_streams[&"death"] = _gen_death_impact(0.42, 0.62)
 
 
-func _synthesize_phase2_streams() -> void:
-	_streams[&"amb_wind"] = _gen_wind_loop(3.0, 0.30)
-	_streams[&"amb_water"] = _gen_water_loop(2.5, 0.28)
-	_streams[&"amb_cavern_drip"] = _gen_cavern_drip_loop(3.0, 0.28)
+func _build_ambience_streams() -> void:
+	_streams[&"amb_wind"] = preload("res://assets/audio/cedar_wind.ogg")
+	_streams[&"amb_aqueduct"] = preload("res://assets/audio/aqueduct_wind.ogg")
+	_streams[&"amb_water"] = preload("res://assets/audio/basin_current.ogg")
+	_streams[&"amb_cavern_drip"] = preload("res://assets/audio/cavern_drips.ogg")
 	_streams[&"amb_tension_low"] = _gen_tension_loop(3.0, 0.34)
-	_streams[&"amb_score_light"] = _gen_score_pad_loop(3.0, 0.26)
+	_streams[&"amb_score_light"] = preload("res://assets/audio/beacon_theme.ogg")
 
 
 func _make_wav(samples: PackedFloat32Array) -> AudioStreamWAV:
@@ -450,64 +519,6 @@ func _make_loop_wav(samples: PackedFloat32Array) -> AudioStreamWAV:
 	return wav
 
 
-func _gen_wind_loop(duration: float, amp: float) -> AudioStreamWAV:
-	var count: int = maxi(256, int(duration * SAMPLE_RATE))
-	var samples: PackedFloat32Array = PackedFloat32Array()
-	samples.resize(count)
-	var lp1: float = 0.0
-	var lp2: float = 0.0
-	for i in range(count):
-		var t: float = float(i) / float(count)
-		var gust: float = 0.55 + 0.35 * sin(TAU * t) + 0.15 * sin(TAU * 2.0 * t + 1.1)
-		var white: float = _rng.randf_range(-1.0, 1.0)
-		lp1 = lerpf(lp1, white, 0.032)
-		lp2 = lerpf(lp2, lp1, 0.018)
-		var whistle: float = sin(TAU * 4.0 * t) * 0.05 * lp1
-		samples[i] = clampf((lp2 * 2.4 + whistle) * gust * amp, -0.92, 0.92)
-	return _make_loop_wav(samples)
-
-
-func _gen_water_loop(duration: float, amp: float) -> AudioStreamWAV:
-	var count: int = maxi(256, int(duration * SAMPLE_RATE))
-	var samples: PackedFloat32Array = PackedFloat32Array()
-	samples.resize(count)
-	var lp1: float = 0.0
-	var lp2: float = 0.0
-	for i in range(count):
-		var t: float = float(i) / float(count)
-		var mod: float = 0.72 + 0.28 * sin(TAU * 2.0 * t)
-		var n: float = _rng.randf_range(-1.0, 1.0)
-		lp1 = lerpf(lp1, n, 0.14)
-		lp2 = lerpf(lp2, lp1, 0.055)
-		var band: float = lp1 - lp2 * 0.75
-		samples[i] = clampf((band * 1.9 + lp2 * 0.45) * mod * amp, -0.92, 0.92)
-	return _make_loop_wav(samples)
-
-
-func _gen_cavern_drip_loop(duration: float, amp: float) -> AudioStreamWAV:
-	var count: int = maxi(256, int(duration * SAMPLE_RATE))
-	var samples: PackedFloat32Array = PackedFloat32Array()
-	samples.resize(count)
-	var lp: float = 0.0
-	# Integer harmonic frequencies guarantee zero phase jump across loop boundary
-	var drone_cycles: float = float(roundi(55.0 * duration))
-	var drip_times: Array[float] = [0.18, 0.54, 0.81]
-	var drip_freqs: Array[float] = [780.0, 960.0, 640.0]
-	for i in range(count):
-		var t: float = float(i) / float(count)
-		var sec: float = float(i) / float(SAMPLE_RATE)
-		lp = lerpf(lp, _rng.randf_range(-1.0, 1.0), 0.015)
-		var drone: float = sin(TAU * drone_cycles * t) * 0.18 + lp * 0.45
-		var drip: float = 0.0
-		for d_i in range(drip_times.size()):
-			var dt: float = sec - drip_times[d_i] * duration
-			if dt >= 0.0 and dt < 0.24:
-				var f: float = drip_freqs[d_i] + dt * 620.0
-				drip += sin(TAU * f * dt) * exp(-dt * 18.0) * 0.55
-		samples[i] = clampf((drone + drip) * amp, -0.92, 0.92)
-	return _make_loop_wav(samples)
-
-
 func _gen_tension_loop(duration: float, amp: float) -> AudioStreamWAV:
 	var count: int = maxi(256, int(duration * SAMPLE_RATE))
 	var samples: PackedFloat32Array = PackedFloat32Array()
@@ -520,22 +531,4 @@ func _gen_tension_loop(duration: float, amp: float) -> AudioStreamWAV:
 		var pulse: float = 0.65 + 0.35 * sin(TAU * 2.0 * t)
 		var sub: float = sin(TAU * c1 * t) * 0.55 + sin(TAU * c2 * t + 0.4) * 0.35 + sin(TAU * c3 * t) * 0.15
 		samples[i] = clampf(sub * pulse * amp, -0.92, 0.92)
-	return _make_loop_wav(samples)
-
-
-func _gen_score_pad_loop(duration: float, amp: float) -> AudioStreamWAV:
-	var count: int = maxi(256, int(duration * SAMPLE_RATE))
-	var samples: PackedFloat32Array = PackedFloat32Array()
-	samples.resize(count)
-	# Warm ambient minor-9th chord snapped to integer loop cycles (A2, E3, B3, C4)
-	var freqs: Array[float] = [110.0, 165.0, 246.0, 261.0]
-	var weights: Array[float] = [0.42, 0.30, 0.16, 0.18]
-	for i in range(count):
-		var t: float = float(i) / float(count)
-		var swell: float = 0.78 + 0.22 * sin(TAU * t - PI * 0.5)
-		var chord: float = 0.0
-		for k in range(freqs.size()):
-			var cyc: float = float(roundi(freqs[k] * duration))
-			chord += sin(TAU * cyc * t + float(k) * 0.35) * weights[k]
-		samples[i] = clampf(chord * swell * amp, -0.92, 0.92)
 	return _make_loop_wav(samples)

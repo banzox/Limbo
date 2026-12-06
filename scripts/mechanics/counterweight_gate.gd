@@ -48,7 +48,7 @@ func _physics_process(delta: float) -> void:
 		_press = minf(_press + delta, PRESS_TIME) if resting else 0.0
 		if _press >= PRESS_TIME:
 			latched = true
-			AudioManager.play_sfx(&"gate_latch", 0.0, -3.0)
+			AudioManager.play_spatial_sfx(&"gate_latch", _gate.global_position, -1.0)
 			GameManager.request_camera_shake(0.16, 0.28)
 		if not is_equal_approx(previous_press, _press):
 			queue_redraw()

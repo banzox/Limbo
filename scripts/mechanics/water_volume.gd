@@ -13,12 +13,15 @@ var safe_graphics: bool = false
 
 var _wave_heights: PackedFloat32Array = PackedFloat32Array()
 var _wave_velocities: PackedFloat32Array = PackedFloat32Array()
+var _left_deltas: PackedFloat32Array = PackedFloat32Array()
+var _right_deltas: PackedFloat32Array = PackedFloat32Array()
 var _column_count: int = 24
 var _time: float = 0.0
 
 var _collision: CollisionShape2D = null
 var _fill_poly: Polygon2D = null
 var _surface_line: Line2D = null
+var _water_visibility: VisibleOnScreenNotifier2D
 
 
 func _ready() -> void:
@@ -36,7 +39,8 @@ func _physics_process(delta: float) -> void:
 	_time += delta
 	_step_waves(delta)
 	_apply_buoyancy_to_bodies(delta)
-	_update_water_polygon()
+	if _water_visibility.is_on_screen():
+		_update_water_polygon()
 
 
 func get_surface_y_at(world_x: float) -> float:
@@ -135,29 +139,27 @@ func _step_waves(delta: float) -> void:
 		_wave_velocities[i] = clampf(_wave_velocities[i] + force * dt, -220.0, 220.0)
 		_wave_heights[i] = clampf(_wave_heights[i] + _wave_velocities[i] * dt, -22.0, 22.0)
 
-	var left_deltas: PackedFloat32Array = PackedFloat32Array()
-	var right_deltas: PackedFloat32Array = PackedFloat32Array()
-	left_deltas.resize(n)
-	right_deltas.resize(n)
 	for _pass in range(2):
 		for i in range(n):
 			if i > 0:
-				left_deltas[i] = spread * (_wave_heights[i] - _wave_heights[i - 1]) * dt
-				_wave_velocities[i - 1] = clampf(_wave_velocities[i - 1] + left_deltas[i], -220.0, 220.0)
+				_left_deltas[i] = spread * (_wave_heights[i] - _wave_heights[i - 1]) * dt
+				_wave_velocities[i - 1] = clampf(_wave_velocities[i - 1] + _left_deltas[i], -220.0, 220.0)
 			if i + 1 < n:
-				right_deltas[i] = spread * (_wave_heights[i] - _wave_heights[i + 1]) * dt
-				_wave_velocities[i + 1] = clampf(_wave_velocities[i + 1] + right_deltas[i], -220.0, 220.0)
+				_right_deltas[i] = spread * (_wave_heights[i] - _wave_heights[i + 1]) * dt
+				_wave_velocities[i + 1] = clampf(_wave_velocities[i + 1] + _right_deltas[i], -220.0, 220.0)
 		for i in range(n):
 			if i > 0:
-				_wave_heights[i - 1] = clampf(_wave_heights[i - 1] + left_deltas[i], -22.0, 22.0)
+				_wave_heights[i - 1] = clampf(_wave_heights[i - 1] + _left_deltas[i], -22.0, 22.0)
 			if i + 1 < n:
-				_wave_heights[i + 1] = clampf(_wave_heights[i + 1] + right_deltas[i], -22.0, 22.0)
+				_wave_heights[i + 1] = clampf(_wave_heights[i + 1] + _right_deltas[i], -22.0, 22.0)
 
 
 func _rebuild_water() -> void:
 	_column_count = clampi(int(water_size.x / 20.0), 12, 56)
 	_wave_heights.resize(_column_count)
 	_wave_velocities.resize(_column_count)
+	_left_deltas.resize(_column_count)
+	_right_deltas.resize(_column_count)
 	_wave_heights.fill(0.0)
 	_wave_velocities.fill(0.0)
 
@@ -178,7 +180,18 @@ func _rebuild_water() -> void:
 		add_child(_fill_poly)
 	_fill_poly.color = water_tint
 	_fill_poly.z_index = 1
-	if not safe_graphics:
+	if safe_graphics:
+		var colors: PackedColorArray = PackedColorArray()
+		var shallow: Color = water_tint.lightened(0.16)
+		shallow.a = 0.53
+		var deep: Color = water_tint.darkened(0.27)
+		deep.a = 0.82
+		colors.resize(_column_count + 2)
+		colors.fill(shallow)
+		colors[_column_count] = deep
+		colors[_column_count + 1] = deep
+		_fill_poly.vertex_colors = colors
+	else:
 		var mat: ShaderMaterial = ShaderMaterial.new()
 		mat.shader = preload("res://shaders/water.gdshader")
 		mat.set_shader_parameter("shallow_color", water_tint)
@@ -197,6 +210,9 @@ func _rebuild_water() -> void:
 	_surface_line.begin_cap_mode = Line2D.LINE_CAP_ROUND
 	_surface_line.end_cap_mode = Line2D.LINE_CAP_ROUND
 	_surface_line.z_index = 2
+	_water_visibility = VisibleOnScreenNotifier2D.new()
+	_water_visibility.rect = Rect2(Vector2(-water_size.x * 0.5, -22.0), water_size + Vector2(0.0, 22.0))
+	add_child(_water_visibility)
 	_update_water_polygon()
 
 
@@ -214,23 +230,13 @@ func _update_water_polygon() -> void:
 		var y: float = _wave_heights[i]
 		top_pts.append(Vector2(x, y))
 		poly_pts.append(Vector2(x, y))
-		uv_pts.append(Vector2(t, clampf(y / h_safe, 0.0, 1.0)))
+		if not safe_graphics:
+			uv_pts.append(Vector2(t, clampf(y / h_safe, 0.0, 1.0)))
 	poly_pts.append(Vector2(hw, water_size.y))
-	uv_pts.append(Vector2(1.0, 1.0))
 	poly_pts.append(Vector2(-hw, water_size.y))
-	uv_pts.append(Vector2(0.0, 1.0))
 	_surface_line.points = top_pts
 	_fill_poly.polygon = poly_pts
-	if safe_graphics:
-		var colors: PackedColorArray = PackedColorArray()
-		var shallow: Color = water_tint.lightened(0.16)
-		shallow.a = 0.57
-		var deep: Color = water_tint.darkened(0.27)
-		deep.a = 0.82
-		colors.resize(poly_pts.size())
-		colors.fill(shallow)
-		colors[colors.size() - 1] = deep
-		colors[colors.size() - 2] = deep
-		_fill_poly.vertex_colors = colors
-	else:
+	if not safe_graphics:
+		uv_pts.append(Vector2(1.0, 1.0))
+		uv_pts.append(Vector2(0.0, 1.0))
 		_fill_poly.uv = uv_pts

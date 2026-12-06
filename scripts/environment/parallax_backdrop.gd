@@ -5,13 +5,18 @@ extends Node2D
 
 const FOG_SHADER: Shader = preload("res://shaders/volumetric_fog.gdshader")
 const RAY_SHADER: Shader = preload("res://shaders/god_rays.gdshader")
-const LANDMARKS_SHADER: Shader = preload("res://shaders/room_landmarks.gdshader")
 const SWAY_SHADER: Shader = preload("res://shaders/wind_sway.gdshader")
+const LANDSCAPES: Array[Texture2D] = [
+	preload("res://assets/landscapes/forest.tres"),
+	preload("res://assets/landscapes/aqueduct.tres"),
+	preload("res://assets/landscapes/grotto.tres"),
+	preload("res://assets/landscapes/sanctuary.tres"),
+]
+const LANDSCAPE_CENTERS: Array[float] = [460.0, 2230.0, 3640.0, 4410.0]
+const CROSSFADE_STARTS: Array[float] = [1180.0, 3020.0, 3950.0]
+const CROSSFADE_ENDS: Array[float] = [1580.0, 3370.0, 4240.0]
 
 @export var level_width: float = 4800.0
-@export var sky_top: Color = Color(0.045, 0.058, 0.092, 1.0)
-@export var sky_mid: Color = Color(0.18, 0.23, 0.32, 1.0)
-@export var sky_horizon: Color = Color(0.28, 0.32, 0.40, 1.0)
 @export var accent_color: Color = Color(1.0, 0.82, 0.54, 1.0)
 @export var far_col: Color = Color(0.145, 0.178, 0.240, 0.92)
 @export var mid_far_col: Color = Color(0.098, 0.118, 0.160, 0.95)
@@ -20,10 +25,13 @@ const SWAY_SHADER: Shader = preload("res://shaders/wind_sway.gdshader")
 @export var fg_col: Color = Color(0.015, 0.018, 0.025, 1.0)
 
 var underwater: float = 0.0
+var journey_x: float = 0.0
 var safe_graphics: bool = false
 
-var _landmarks: ColorRect
-var _landmark_material: ShaderMaterial
+var _scenery: Sprite2D
+var _scenery_crossfade: Sprite2D
+var _mid_far_layer: ParallaxLayer
+var _mid_near_layer: ParallaxLayer
 var _quality: int = 1
 var _mote_phase: float = 0.0
 var _layer_nodes: Array[Node] = []
@@ -43,13 +51,11 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	var camera: Camera2D = get_viewport().get_camera_2d()
-	if _landmarks != null and is_instance_valid(camera):
-		var center: Vector2 = camera.get_screen_center_position()
-		var span: Vector2 = get_viewport_rect().size / camera.zoom
-		_landmarks.visible = center.x + span.x * 0.5 > 1980.0
-		if _landmarks.visible:
-			_landmark_material.set_shader_parameter("camera_center", center)
-			_landmark_material.set_shader_parameter("camera_span", span)
+	var center: Vector2 = camera.get_screen_center_position() if camera != null else Vector2.ZERO
+	_update_scenery(center)
+	var outdoor_depth: float = 1.0 - 0.91 * smoothstep(2730.0, 3420.0, journey_x)
+	_mid_far_layer.modulate.a = 0.23 * outdoor_depth
+	_mid_near_layer.modulate.a = 0.39 * outdoor_depth
 	if _quality == 0 or _motes_canvas == null or _motes.is_empty():
 		return
 	_mote_phase += delta
@@ -85,47 +91,20 @@ func build_layers() -> void:
 		sway_mat.set_shader_parameter("max_height", 95.0)
 		sway_mat.set_shader_parameter("sway_strength", 4.5)
 
-	# 1. Far Sky + Moon Disc (CanvasLayer -120)
+	# 1. Painted landscapes drift slowly with the camera behind the silhouette layers.
 	var sky_layer: CanvasLayer = CanvasLayer.new()
-	sky_layer.name = "Layer1_Sky"
+	sky_layer.name = "Layer1_PaintedLandscapes"
 	sky_layer.layer = -120
 	add_child(sky_layer)
 	_layer_nodes.append(sky_layer)
 
-	var grad: Gradient = Gradient.new()
-	grad.colors = PackedColorArray([sky_top, sky_mid, sky_horizon])
-	grad.offsets = PackedFloat32Array([0.0, 0.58, 1.0])
-	var grad_tex: GradientTexture2D = GradientTexture2D.new()
-	grad_tex.gradient = grad
-	grad_tex.fill_from = Vector2(0.5, 0.0)
-	grad_tex.fill_to = Vector2(0.5, 1.0)
-	grad_tex.width = 32
-	grad_tex.height = 256
-	var sky_rect: TextureRect = TextureRect.new()
-	sky_rect.texture = grad_tex
-	sky_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	sky_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
-	sky_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	sky_layer.add_child(sky_rect)
-
-	# Pale misty moon / horizon light glow
-	var moon_halo: TextureRect = TextureRect.new()
-	moon_halo.texture = ProceduralArt.make_radial_light_texture(256, 2.2)
-	moon_halo.modulate = Color(accent_color.r, accent_color.g, accent_color.b, 0.28)
-	moon_halo.position = Vector2(820.0, 42.0)
-	moon_halo.size = Vector2(280.0, 280.0)
-	moon_halo.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	sky_layer.add_child(moon_halo)
-
-	var moon_core: Polygon2D = Polygon2D.new()
-	moon_core.position = Vector2(960.0, 182.0)
-	moon_core.color = Color(0.95, 0.94, 0.90, 0.72)
-	var mpts: PackedVector2Array = PackedVector2Array()
-	for i in range(24):
-		var a: float = TAU * float(i) / 24.0
-		mpts.append(Vector2(cos(a), sin(a)) * 28.0)
-	moon_core.polygon = mpts
-	sky_layer.add_child(moon_core)
+	_scenery = Sprite2D.new()
+	_scenery.name = "Landscape"
+	sky_layer.add_child(_scenery)
+	_scenery_crossfade = Sprite2D.new()
+	_scenery_crossfade.name = "LandscapeCrossfade"
+	sky_layer.add_child(_scenery_crossfade)
+	_update_scenery(Vector2.ZERO)
 
 	# Background Parallax Container (Layers 2..5)
 	var bg_parallax: ParallaxBackground = ParallaxBackground.new()
@@ -137,6 +116,7 @@ func build_layers() -> void:
 	var far_layer: ParallaxLayer = ParallaxLayer.new()
 	far_layer.name = "Layer2_FarMountains"
 	far_layer.motion_scale = Vector2(0.12, 0.05)
+	far_layer.modulate.a = 0.18
 	bg_parallax.add_child(far_layer)
 	_layer_nodes.append(far_layer)
 
@@ -165,8 +145,10 @@ func build_layers() -> void:
 	var mid_far_layer: ParallaxLayer = ParallaxLayer.new()
 	mid_far_layer.name = "Layer3_MidFarRuins"
 	mid_far_layer.motion_scale = Vector2(0.28, 0.12)
+	mid_far_layer.modulate.a = 0.23
 	bg_parallax.add_child(mid_far_layer)
 	_layer_nodes.append(mid_far_layer)
+	_mid_far_layer = mid_far_layer
 
 	for rx in [140.0, 620.0, 1180.0, 1740.0, 2340.0]:
 		var arch: Node2D = ProceduralArt.build_ruin_arch(135.0, 220.0, mid_far_col)
@@ -197,8 +179,10 @@ func build_layers() -> void:
 	var mid_near_layer: ParallaxLayer = ParallaxLayer.new()
 	mid_near_layer.name = "Layer4_MidNearForest"
 	mid_near_layer.motion_scale = Vector2(0.52, 0.22)
+	mid_near_layer.modulate.a = 0.39
 	bg_parallax.add_child(mid_near_layer)
 	_layer_nodes.append(mid_near_layer)
+	_mid_near_layer = mid_near_layer
 
 	for i in range(18):
 		var tx: float = -120.0 + float(i) * 178.0 + float((i * 37) % 45)
@@ -231,8 +215,8 @@ func build_layers() -> void:
 	var mist_grad: Gradient = Gradient.new()
 	mist_grad.colors = PackedColorArray([
 		Color(0.28, 0.34, 0.44, 0.0),
-		Color(0.32, 0.38, 0.48, 0.30),
-		Color(0.22, 0.27, 0.36, 0.14),
+		Color(0.32, 0.38, 0.48, 0.16),
+		Color(0.22, 0.27, 0.36, 0.10),
 	])
 	mist_grad.offsets = PackedFloat32Array([0.0, 0.62, 1.0])
 	var mist_tex: GradientTexture2D = GradientTexture2D.new()
@@ -252,8 +236,6 @@ func build_layers() -> void:
 	mist_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	mist_layer.add_child(mist_rect)
 
-	if not safe_graphics:
-		_build_landmarks()
 
 	# 5. Drifting Spores / Atmospheric Dust Particles Layer
 	var particle_layer: ParallaxLayer = ParallaxLayer.new()
@@ -313,19 +295,34 @@ func build_layers() -> void:
 			fg_layer.add_child(ProceduralArt.build_blurred_silhouette(top_pts, Color(fg_col.r, fg_col.g, fg_col.b, 0.45), 18.0))
 
 
-func _build_landmarks() -> void:
-	var landscape: CanvasLayer = CanvasLayer.new()
-	landscape.name = "RegionalLandmarks"
-	landscape.layer = -19
-	add_child(landscape)
-	_landmarks = ColorRect.new()
-	_landmarks.visible = false
-	_landmarks.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_landmark_material = ShaderMaterial.new()
-	_landmark_material.shader = LANDMARKS_SHADER
-	_landmarks.material = _landmark_material
-	landscape.add_child(_landmarks)
-	_landmarks.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+func _update_scenery(center: Vector2) -> void:
+	var region: int = 0
+	while region < CROSSFADE_ENDS.size() and journey_x >= CROSSFADE_ENDS[region]:
+		region += 1
+	var blend: float = 0.0
+	if region < CROSSFADE_STARTS.size():
+		blend = smoothstep(CROSSFADE_STARTS[region], CROSSFADE_ENDS[region], journey_x)
+
+	var viewport_size: Vector2 = get_viewport_rect().size
+	_place_landscape(_scenery, region, center, viewport_size)
+	_scenery_crossfade.visible = blend > 0.0
+	if blend > 0.0:
+		_place_landscape(_scenery_crossfade, region + 1, center, viewport_size)
+		_scenery_crossfade.self_modulate.a = blend
+
+
+func _place_landscape(painting: Sprite2D, region: int, center: Vector2, viewport_size: Vector2) -> void:
+	if painting.texture != LANDSCAPES[region]:
+		painting.texture = LANDSCAPES[region]
+	var texture_size: Vector2 = painting.texture.get_size()
+	var padded_size: Vector2 = viewport_size + Vector2(76.0, 42.0)
+	var zoom: float = maxf(padded_size.x / texture_size.x, padded_size.y / texture_size.y)
+	painting.scale = Vector2(zoom, zoom)
+	var drift: Vector2 = Vector2(
+		clampf((LANDSCAPE_CENTERS[region] - center.x) * 0.048, -36.0, 36.0),
+		clampf((370.0 - center.y) * 0.09, -18.0, 18.0),
+	)
+	painting.position = viewport_size * 0.5 + drift
 
 
 func _on_motes_draw() -> void:
@@ -343,8 +340,6 @@ func _on_motes_draw() -> void:
 
 func _apply_quality(preset: int) -> void:
 	_quality = preset
-	if _landmark_material != null:
-		_landmark_material.set_shader_parameter("detail", 0.0 if preset == 0 else 1.0)
 	_motes_canvas.visible = preset > 0
 	var show_shader_fx: bool = preset >= 1
 	for fx in _shader_fx_nodes:

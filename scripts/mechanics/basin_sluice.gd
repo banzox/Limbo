@@ -59,8 +59,8 @@ func _physics_process(delta: float) -> void:
 	if can_reach and InputManager.is_grab_just_pressed():
 		latched = true
 		_near_valve = false
-		AudioManager.play_sfx(&"gate_latch", 0.0, -5.0, 0.72)
-		AudioManager.play_sfx(&"bubble", 0.04, -5.0)
+		AudioManager.play_spatial_sfx(&"sluice_release", global_position, 1.0)
+		AudioManager.play_spatial_sfx(&"bubble", global_position, -4.0)
 		queue_redraw()
 		return
 	if can_reach or _near_valve:

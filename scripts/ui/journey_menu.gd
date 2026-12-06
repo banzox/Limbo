@@ -4,7 +4,7 @@ extends CanvasLayer
 enum Page { HOME, PAUSE, SETTINGS, RESTART, COMPLETE }
 
 const TITLE_FONT: Font = preload("res://assets/fonts/DejaVuSerif.ttf")
-const LANDSCAPE: Shader = preload("res://shaders/title_landscape.gdshader")
+const LANDSCAPE: Texture2D = preload("res://assets/landscapes/forest.tres")
 const INK: Color = Color("#e1dfd1")
 const GOLD: Color = Color("#d7bc85")
 
@@ -107,15 +107,14 @@ func _show_page(next_page: Page) -> void:
 	add_child(_root)
 	_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
-	var shade: ColorRect = ColorRect.new()
-	shade.color = Color(0.017, 0.027, 0.031, 0.78)
-	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	if title_screen:
-		var landscape: ShaderMaterial = ShaderMaterial.new()
-		landscape.shader = LANDSCAPE
-		shade.material = landscape
-	_root.add_child(shade)
-	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		_add_title_background()
+	if not title_screen or next_page != Page.HOME:
+		var shade: ColorRect = ColorRect.new()
+		shade.color = Color(0.017, 0.027, 0.031, 0.45 if title_screen else 0.78)
+		shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_root.add_child(shade)
+		shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 	if next_page == Page.HOME:
 		_build_home()
@@ -123,6 +122,35 @@ func _show_page(next_page: Page) -> void:
 		_build_dialog(next_page)
 	if _primary != null and not DisplayServer.is_touchscreen_available():
 		_primary.grab_focus()
+
+
+func _add_title_background() -> void:
+	var painting: TextureRect = TextureRect.new()
+	painting.texture = LANDSCAPE
+	painting.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	painting.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	painting.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(painting)
+	painting.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+	var vignette: Gradient = Gradient.new()
+	vignette.colors = PackedColorArray([
+		Color(0.017, 0.027, 0.031, 0.94),
+		Color(0.017, 0.027, 0.031, 0.73),
+		Color(0.017, 0.027, 0.031, 0.02),
+	])
+	vignette.offsets = PackedFloat32Array([0.0, 0.29, 0.76])
+	var ramp: GradientTexture2D = GradientTexture2D.new()
+	ramp.gradient = vignette
+	ramp.width = 128
+	ramp.height = 2
+	ramp.fill_to = Vector2.RIGHT
+	var shade: TextureRect = TextureRect.new()
+	shade.texture = ramp
+	shade.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(shade)
+	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 
 func _build_home() -> void:
