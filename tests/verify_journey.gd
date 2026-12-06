@@ -31,7 +31,7 @@ func _verify() -> void:
 	_assert(bool(_input.get(&"input_blocked")), "Gameplay input is blocked on the title")
 	await _screenshot("title")
 
-	_press("Settings")
+	await _press("Settings")
 	await _frames(2)
 	var quality: OptionButton = current_scene.find_child("Graphics", true, false) as OptionButton
 	_assert(quality != null and quality.item_count == 3, "Settings expose three graphics profiles")
@@ -45,13 +45,13 @@ func _verify() -> void:
 	if shake != null:
 		shake.button_pressed = false
 	await _screenshot("settings")
-	_press("Back")
+	await _press("Back")
 	_save.call(&"load_data")
 	_assert(int(_save.call(&"get_setting", "quality", -1)) == 2, "Graphics setting survives save reload")
 	_assert(is_equal_approx(float(_save.call(&"get_volume", "master")), 0.55), "Volume is saved when leaving Settings")
 	_assert(not bool(_save.call(&"get_setting", "camera_shake", true)), "Camera shake preference is persisted")
 
-	_press("BeginJourney")
+	await _press("BeginJourney")
 	await _frames(3)
 	if not _assert(current_scene.scene_file_path == ROOM, "Begin Journey loads the existing room"):
 		await _finish()
@@ -61,9 +61,9 @@ func _verify() -> void:
 	_input.call(&"set_touch_enabled", true)
 	_input.call(&"set_touch_axis", Vector2.RIGHT)
 	_input.call(&"set_touch_button", &"jump", true)
-	_press("Pause")
+	await _press("Pause")
 	_assert(paused and bool(_input.get(&"input_blocked")), "Pause freezes gameplay and blocks input")
-	_press("Resume")
+	await _press("Resume")
 	_assert(not paused and not bool(_input.get(&"input_blocked")), "Resume restores the game")
 	_assert(_input.call(&"get_move_vector") == Vector2.ZERO and not bool(_input.call(&"is_jump_pressed")),
 		"Standing touch inputs are cleared when reopening the game")
@@ -80,20 +80,20 @@ func _verify() -> void:
 
 	boy.respawn_at(Vector2(2574.0, 179.0))
 	await _physics(2)
-	_press("Pause")
-	_press("RetryCheckpoint")
+	await _press("Pause")
+	await _press("RetryCheckpoint")
 	await _physics(2)
 	_assert(absf(boy.position.x - 2610.0) < 4.0 and not paused, "Retry Checkpoint returns to the lantern")
 	_assert((_save.call(&"get_collectibles", JOURNEY_ID) as Array).has("tunnel"), "Retry keeps recovered embers")
 
-	_press("Pause")
-	_press("ReturntoTitle")
+	await _press("Pause")
+	await _press("ReturntoTitle")
 	await _frames(3)
 	_assert(_get_button("Continue") != null, "Checkpoint unlocks Continue on the title")
-	_press("NewJourney")
-	_press("Back")
+	await _press("NewJourney")
+	await _press("Back")
 	_assert(_get_button("Continue") != null, "Canceling the restart keeps the previous journey")
-	_press("Continue")
+	await _press("Continue")
 	await _frames(3)
 	boy = current_scene.get_node_or_null("Boy") as Boy
 	if not _assert(boy != null, "Continue reopens the room"):
@@ -135,11 +135,11 @@ func _verify() -> void:
 	_assert(bool(_save.call(&"is_level_completed", JOURNEY_ID)), "The ending is recorded in the save")
 	_assert(int((_save.get(&"data") as Dictionary)["progress"]["unlocked_level"]) == 1, "Completion stays in the current room")
 	await _screenshot("beacon")
-	_press("ReturntoTitle")
+	await _press("ReturntoTitle")
 	await _frames(3)
 	_assert(not paused and _get_button("NewJourney") != null, "Results can return to the title")
-	_press("NewJourney")
-	_press("StartOver")
+	await _press("NewJourney")
+	await _press("StartOver")
 	await _frames(3)
 	_assert(not bool(_save.call(&"is_level_completed", JOURNEY_ID)), "Confirmed replay starts fresh")
 	await _finish()
@@ -153,6 +153,7 @@ func _press(button_name: String) -> void:
 	var button: Button = _get_button(button_name)
 	if _assert(button != null, "%s button is available" % button_name):
 		button.pressed.emit()
+		await process_frame
 
 
 func _frames(count: int) -> void:

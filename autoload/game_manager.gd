@@ -31,6 +31,7 @@ const JOURNEY_ID: int = 1
 const ROOM_SCENE: String = "res://scenes/test/movement_test_room.tscn"
 const TITLE_SCENE: String = "res://scenes/ui/title.tscn"
 const STARTUP_REPORT_PATH: String = "user://journey-startup.txt"
+const INTERRUPTED_REPORT_PATH: String = "user://journey-interrupted.txt"
 const STARTUP_SETTLED_SECONDS: float = 4.0
 const DEATH_HOLD_SECONDS: float = 0.18
 const DEATH_FADE_SECONDS: float = 0.08
@@ -52,6 +53,9 @@ var journey_error: String = ""
 
 var _respawn_in_progress: bool = false
 var _startup_remaining: float = 0.0
+var _startup_started_ms: int = -1
+var _startup_trace: String = ""
+var _restart_journey: bool = false
 
 
 func _ready() -> void:
@@ -79,36 +83,132 @@ func uses_safe_graphics() -> bool:
 
 
 func _read_interrupted_startup() -> void:
-	if not has_mobile_profile() or not FileAccess.file_exists(STARTUP_REPORT_PATH):
+	if not has_mobile_profile():
 		return
-	startup_report = FileAccess.get_file_as_string(STARTUP_REPORT_PATH)
-	_clear_startup_marker()
-	SaveManager.set_setting("enhanced_mobile_effects", false)
+	if FileAccess.file_exists(STARTUP_REPORT_PATH):
+		startup_report = FileAccess.get_file_as_string(STARTUP_REPORT_PATH)
+		if _write_report(INTERRUPTED_REPORT_PATH, startup_report):
+			_clear_startup_marker()
+		if bool(SaveManager.get_setting("enhanced_mobile_effects", false)):
+			SaveManager.set_setting("enhanced_mobile_effects", false)
+	elif FileAccess.file_exists(INTERRUPTED_REPORT_PATH):
+		startup_report = FileAccess.get_file_as_string(INTERRUPTED_REPORT_PATH)
+
+
+func get_startup_report() -> String:
+	var report: String = _startup_header()
+	if not startup_report.is_empty():
+		report += "\nPrevious interrupted journey\n" + startup_report
+	var exit_report: String = _android_exit_report()
+	if not exit_report.is_empty():
+		report += "\n" + exit_report
+	return report
+
+
+func _android_exit_report() -> String:
+	if not OS.has_feature("android") or not Engine.has_singleton(&"AndroidRuntime"):
+		return ""
+	if not Engine.has_singleton(&"JavaClassWrapper"):
+		return ""
+	var java: Object = Engine.get_singleton(&"JavaClassWrapper")
+	var version: Object = java.call(&"wrap", "android.os.Build$VERSION") as Object
+	if version == null or int(version.get(&"SDK_INT")) < 30:
+		return "Android exit history requires Android 11 or later."
+	var android: Object = Engine.get_singleton(&"AndroidRuntime")
+	var context: Object = android.call(&"getApplicationContext") as Object
+	if context == null:
+		return ""
+	var manager: Object = context.call(&"getSystemService", "activity") as Object
+	if manager == null:
+		return ""
+	var process_id: int = 0
+	for line: String in startup_report.split("\n"):
+		if line.begins_with("Process: "):
+			process_id = int(line.trim_prefix("Process: "))
+			break
+	var history: Object = manager.call(&"getHistoricalProcessExitReasons",
+		String(context.call(&"getPackageName")), 0, 1) as Object
+	if history == null or int(history.call(&"size")) == 0:
+		return "Android has no matching process exit record."
+	var info: Object = history.call(&"get", 0) as Object
+	if info == null:
+		return ""
+	var reason: int = int(info.call(&"getReason"))
+	var reason_label: String = {
+		1: "app exited", 2: "signal", 3: "low memory", 4: "Java crash",
+		5: "native crash", 6: "app not responding", 10: "user requested",
+	}.get(reason, "other")
+	@warning_ignore("integer_division")
+	var exit_time: int = int(info.call(&"getTimestamp")) / 1000
+	var description: String = str(info.call(&"getDescription")).strip_edges()
+	var exit_pid: int = int(info.call(&"getPid"))
+	var details: String = "Latest Android process exit: %s (%d), status %d, PID %d, RSS %d KiB, %s UTC" % [
+		reason_label, reason, int(info.call(&"getStatus")), exit_pid, int(info.call(&"getRss")),
+		Time.get_datetime_string_from_unix_time(exit_time, true),
+	]
+	if process_id == exit_pid:
+		details += "\nExit matches the interrupted journey above."
+	if not description.is_empty() and description != "<null>":
+		details += "\n" + description.left(300)
+	return details
+
+
+func _startup_header() -> String:
+	return "Umbra %s\n%s | %s\nRenderer: %s\nCompatibility effects: %s\nProcess: %d\n" % [
+		ProjectSettings.get_setting("application/config/version", ""),
+		OS.get_model_name(), OS.get_version(),
+		RenderingServer.get_video_adapter_name(),
+		"on" if uses_safe_graphics() else "off",
+		OS.get_process_id(),
+	]
 
 
 func record_startup_step(stage: String) -> void:
-	if not has_mobile_profile() or not journey_active:
+	if _startup_started_ms < 0:
 		return
-	var report: FileAccess = FileAccess.open(STARTUP_REPORT_PATH, FileAccess.WRITE)
-	if report != null:
-		report.store_string("Umbra %s\n%s | %s\nRenderer: %s\nCompatibility effects: %s\nStartup: %s" % [
-			ProjectSettings.get_setting("application/config/version", ""),
-			OS.get_model_name(), OS.get_version(),
-			RenderingServer.get_video_adapter_name(),
-			"on" if uses_safe_graphics() else "off",
-			stage,
-		])
+	_startup_trace += "\n+%d ms  %s" % [Time.get_ticks_msec() - _startup_started_ms, stage]
+	_write_report(STARTUP_REPORT_PATH, _startup_trace)
 
 
-func begin_startup_check() -> void:
-	if has_mobile_profile() and journey_active:
-		record_startup_step("World ready; waiting for stable gameplay")
+func _write_report(path: String, contents: String) -> bool:
+	var pending_path: String = path + ".tmp"
+	var report: FileAccess = FileAccess.open(pending_path, FileAccess.WRITE)
+	if report == null:
+		return false
+	var written: bool = report.store_string(contents)
+	report.close()
+	return written and DirAccess.rename_absolute(pending_path, path) == OK
+
+
+func begin_startup_check(room: Node) -> void:
+	if _startup_started_ms >= 0 or _restart_journey:
+		record_startup_step("World built; waiting for first frame")
+		if DisplayServer.get_name() == "headless":
+			await get_tree().process_frame
+		else:
+			await RenderingServer.frame_post_draw
+		if not is_instance_valid(room) or not room.is_inside_tree():
+			return
+		record_startup_step("First frame rendered")
+	if _restart_journey and not SaveManager.reset_progress():
+		journey_error = "Could not replace the save. Try again after freeing storage."
+		open_title()
+		return
+	_restart_journey = false
+	record_startup_step("Activating gameplay audio")
+	AudioManager.start_level_ambience("forest")
+	record_startup_step("Enabling gameplay and touch controls")
+	InputManager.set_input_blocked(false)
+	set_state(GameState.PLAYING)
+	if _startup_started_ms >= 0:
 		_startup_remaining = STARTUP_SETTLED_SECONDS
 		set_process(true)
 
 
 func _clear_startup_marker() -> void:
 	set_process(false)
+	_startup_started_ms = -1
+	_startup_trace = ""
 	if FileAccess.file_exists(STARTUP_REPORT_PATH):
 		DirAccess.remove_absolute(STARTUP_REPORT_PATH)
 
@@ -133,38 +233,55 @@ func set_quality_preset(preset: QualityPreset) -> void:
 		quality_changed.emit(quality_preset)
 
 
-func open_journey(continue_saved: bool) -> void:
+func open_journey(continue_saved: bool, replace_saved: bool = false) -> void:
 	if state == GameState.TRANSITION:
 		return
+	set_state(GameState.TRANSITION)
 	journey_active = true
 	resume_journey = continue_saved
+	_restart_journey = replace_saved and not continue_saved
 	journey_error = ""
+	if has_mobile_profile():
+		_startup_started_ms = Time.get_ticks_msec()
+		var route: String = "Continue" if continue_saved else "Begin Journey"
+		if _restart_journey:
+			route = "New Journey"
+		_startup_trace = _startup_header() + "Requested: " + route
+		record_startup_step("Waiting for menu input dispatch to finish")
+	_enter_journey.call_deferred()
+
+
+func _enter_journey() -> void:
+	if not journey_active:
+		return
 	record_startup_step("Opening journey scene")
-	var error: Error = _switch_scene(ROOM_SCENE)
+	var error: Error = _switch_scene(ROOM_SCENE, true)
 	if error != OK:
 		_clear_startup_marker()
 		journey_active = false
 		resume_journey = false
+		_restart_journey = false
 		journey_error = "Could not open the journey (%s)" % error_string(error)
-		set_state(GameState.MENU)
-		AudioManager.start_level_ambience("title")
+		_switch_scene(TITLE_SCENE)
 
 
 func open_title() -> void:
 	_clear_startup_marker()
 	journey_active = false
 	resume_journey = false
+	_restart_journey = false
 	_switch_scene(TITLE_SCENE)
 
 
-func _switch_scene(path: String) -> Error:
+func _switch_scene(path: String, keep_ambience: bool = false) -> Error:
 	var packed: PackedScene = load(path) as PackedScene
 	if packed == null:
 		return ERR_CANT_OPEN
 	get_tree().paused = false
 	set_state(GameState.TRANSITION)
 	InputManager.set_input_blocked(true)
-	AudioManager.stop_level_ambience()
+	if not keep_ambience:
+		AudioManager.stop_level_ambience()
 	AudioManager.stop_sfx()
 	AudioManager.set_reverb_preset(AudioManager.ReverbPreset.OPEN_AIR)
 	return get_tree().change_scene_to_packed(packed)
@@ -174,7 +291,8 @@ func register_player(player: Node2D, default_spawn: Vector2) -> void:
 	active_player = player
 	if active_checkpoint_id.is_empty():
 		active_checkpoint_pos = default_spawn
-	set_state(GameState.PLAYING)
+	if not journey_active:
+		set_state(GameState.PLAYING)
 
 
 func register_camera(cam: Camera2D) -> void:

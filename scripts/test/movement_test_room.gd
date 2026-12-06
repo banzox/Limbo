@@ -84,6 +84,7 @@ func _ready() -> void:
 	_build_ruin_landmarks()
 	GameManager.record_startup_step("Building gameplay")
 	_build_mechanics()
+	GameManager.record_startup_step("Spawning courier and camera")
 	_spawn_player_and_camera()
 	basin_sluice.player = boy
 	_build_hud()
@@ -94,21 +95,16 @@ func _ready() -> void:
 	_menu.name = "JourneyMenu"
 	add_child(_menu)
 
-	GameManager.record_startup_step("Starting audio and touch input")
-	AudioManager.start_level_ambience("forest")
-	InputManager.set_input_blocked(false)
-	GameManager.begin_startup_check()
+	GameManager.begin_startup_check(self)
 
 
 func _restore_journey() -> void:
 	GameManager.current_level_id = GameManager.JOURNEY_ID if GameManager.journey_active else 0
 	GameManager.set_checkpoint(SPAWN, "spawn", false)
-	if not GameManager.journey_active:
+	if not GameManager.journey_active or not GameManager.resume_journey:
 		return
 	_embers = SaveManager.get_collectibles(GameManager.JOURNEY_ID)
 	_update_beacon_runes()
-	if not GameManager.resume_journey:
-		return
 	var saved: Dictionary = SaveManager.get_checkpoint(GameManager.JOURNEY_ID)
 	for marker: Checkpoint in _checkpoints:
 		if marker.checkpoint_id == String(saved.get("id", "")):

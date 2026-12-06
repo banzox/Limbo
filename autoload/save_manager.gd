@@ -182,9 +182,13 @@ func mark_level_completed(level_id: int, unlock_next: bool = true) -> void:
 	save_data()
 
 
-func reset_progress() -> void:
+func reset_progress() -> bool:
+	var previous: Dictionary = data["progress"] as Dictionary
 	data["progress"] = DEFAULT_DATA["progress"].duplicate(true)
-	save_data()
+	if save_data():
+		return true
+	data["progress"] = previous
+	return false
 
 
 func _deep_merge(target: Dictionary, source: Dictionary) -> void:

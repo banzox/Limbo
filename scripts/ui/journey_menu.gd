@@ -161,13 +161,13 @@ func _build_home() -> void:
 	_add_action(content, "Settings", _show_page.bind(Page.SETTINGS))
 	if not GameManager.journey_error.is_empty():
 		content.add_child(_make_label(GameManager.journey_error, 20, GOLD))
-	if not GameManager.startup_report.is_empty():
+	if GameManager.has_mobile_profile():
 		var report_button: Button = _make_button("Copy Startup Report", _copy_startup_report)
 		content.add_child(report_button)
 
 
 func _copy_startup_report() -> void:
-	DisplayServer.clipboard_set(GameManager.startup_report)
+	DisplayServer.clipboard_set(GameManager.get_startup_report())
 	var button: Button = _root.find_child("CopyStartupReport", true, false) as Button
 	if button != null:
 		button.text = "Report Copied"
@@ -175,8 +175,6 @@ func _copy_startup_report() -> void:
 
 func _open_journey(continue_saved: bool) -> void:
 	GameManager.open_journey(continue_saved)
-	if not GameManager.journey_error.is_empty():
-		_show_page(Page.HOME)
 
 
 func _build_dialog(next_page: Page) -> void:
@@ -283,8 +281,7 @@ func _save_slider_values() -> void:
 
 
 func _restart_journey() -> void:
-	SaveManager.reset_progress()
-	_open_journey(false)
+	GameManager.open_journey(false, true)
 
 
 func _remove_page() -> void:
@@ -313,7 +310,9 @@ func _make_button(caption: String, callback: Callable) -> Button:
 	button.text = caption
 	button.custom_minimum_size.y = 54.0
 	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	button.pressed.connect(callback)
+	# A touch sends both an emulated mouse event and a screen event.
+	# Keep the current controls alive until both have finished dispatching.
+	button.pressed.connect(callback, CONNECT_DEFERRED)
 	return button
 
 

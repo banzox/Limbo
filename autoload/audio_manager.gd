@@ -119,20 +119,18 @@ func get_stream(stream_name: StringName) -> AudioStream:
 
 func start_level_ambience(preset: String = "forest") -> void:
 	if _amb_wind_player != null and _streams.has(&"amb_wind"):
-		_amb_wind_player.stream = _streams[&"amb_wind"]
 		_amb_wind_player.volume_db = -14.0 if preset == "forest" else -19.0
 		if not _amb_wind_player.playing:
+			_amb_wind_player.stream = _streams[&"amb_wind"]
 			_amb_wind_player.play()
-	if _tension_player != null and _streams.has(&"amb_tension_low"):
+	if _tension_player != null and not _tension_player.playing and _streams.has(&"amb_tension_low"):
 		_tension_player.stream = _streams[&"amb_tension_low"]
 		_tension_player.volume_db = -60.0
-		if not _tension_player.playing:
-			_tension_player.play()
-	if _score_player != null and _streams.has(&"amb_score_light"):
+		_tension_player.play()
+	if _score_player != null and not _score_player.playing and _streams.has(&"amb_score_light"):
 		_score_player.stream = _streams[&"amb_score_light"]
 		_score_player.volume_db = -60.0
-		if not _score_player.playing:
-			_score_player.play()
+		_score_player.play()
 
 
 func stop_sfx() -> void:

@@ -1,6 +1,7 @@
 extends SceneTree
 
 const REPORT_PATH: String = "user://journey-startup.txt"
+const ARCHIVE_PATH: String = "user://journey-interrupted.txt"
 var _failures: int = 0
 
 
@@ -18,6 +19,7 @@ func _verify() -> void:
 	_assert(bool(game.call(&"uses_safe_graphics")), "Compatibility is the default Android profile")
 	if OS.get_cmdline_user_args().has("--expect-report"):
 		_assert(not String(game.get(&"startup_report")).is_empty(), "Previous interrupted startup was detected")
+		_assert(FileAccess.file_exists(ARCHIVE_PATH), "Interrupted startup survives future title launches")
 
 	var error: Error = change_scene_to_file("res://scenes/ui/title.tscn")
 	_assert(error == OK, "Title opens with the mobile profile")
@@ -28,18 +30,11 @@ func _verify() -> void:
 		_assert(false, "Begin Journey is present")
 		await _finish()
 		return
-	if OS.get_cmdline_user_args().has("--expect-report"):
-		_assert(current_scene.find_child("CopyStartupReport", true, false) != null, "Recovery report is available from the title")
+	_assert(current_scene.find_child("CopyStartupReport", true, false) != null,
+		"Startup report is available even without a previous marker")
 	input.call(&"set_touch_enabled", true)
-	var button_center: Vector2 = begin.get_global_rect().get_center()
-	for down: bool in [true, false]:
-		var click: InputEventMouseButton = InputEventMouseButton.new()
-		click.button_index = MOUSE_BUTTON_LEFT
-		click.pressed = down
-		click.position = button_center
-		click.global_position = button_center
-		root.push_input(click, true)
-		await process_frame
+	Input.emulate_mouse_from_touch = true
+	await _tap(begin)
 	for frame: int in range(4):
 		await process_frame
 
@@ -67,7 +62,66 @@ func _verify() -> void:
 	await process_frame
 	await process_frame
 	_assert(current_scene.scene_file_path.ends_with("/title.tscn"), "The mobile room returns to the title")
+
+	save.call(&"save_checkpoint", 1, "cp_chasm", Vector2(2610.0, 180.0))
+	save.call(&"mark_collectible", 1, "tunnel")
+	game.call(&"open_title")
+	await process_frame
+	await process_frame
+	var new_journey: Button = current_scene.find_child("NewJourney", true, false) as Button
+	if new_journey == null:
+		_assert(false, "A saved game offers New Journey")
+		await _finish()
+		return
+	await _tap(new_journey)
+	var start_over: Button = current_scene.find_child("StartOver", true, false) as Button
+	if start_over == null:
+		_assert(false, "A touch on New Journey opens the confirmation")
+		await _finish()
+		return
+	await _tap(start_over, false)
+	_assert(not (save.call(&"get_checkpoint", 1) as Dictionary).is_empty(),
+		"Start Over keeps the previous save during touch dispatch")
+	for frame: int in range(4):
+		await process_frame
+	boy = current_scene.get_node_or_null("Boy") as Boy
+	_assert(boy != null and absf(boy.position.x - 80.0) < 10.0,
+		"Start Over loads the entrance via the actual touch controls")
+	_assert((save.call(&"get_checkpoint", 1) as Dictionary).is_empty()
+		and (save.call(&"get_collectibles", 1) as Array).is_empty(),
+		"The fresh save commits once gameplay initializes")
+	var trace: String = FileAccess.get_file_as_string(REPORT_PATH)
+	_assert(trace.contains("Requested: New Journey") and trace.contains("First frame")
+		and trace.contains("Enabling gameplay and touch controls"),
+		"Restart diagnostics retain the requested route and completed startup steps")
+	game.call(&"open_title")
+	await process_frame
+	await process_frame
+	_assert(not FileAccess.file_exists(REPORT_PATH), "Leaving the world normally clears the pending marker")
 	await _finish()
+
+
+func _tap(button: Button, wait_after_release: bool = true) -> void:
+	var button_center: Vector2 = button.get_global_rect().get_center()
+	for down: bool in [true, false]:
+		if DisplayServer.get_name() == "headless":
+			# The dummy display has no OS input dispatch. Inject the mouse event a touch produces.
+			var click: InputEventMouseButton = InputEventMouseButton.new()
+			click.button_index = MOUSE_BUTTON_LEFT
+			click.pressed = down
+			click.position = button_center
+			click.global_position = button_center
+			root.push_input(click, true)
+		else:
+			var touch: InputEventScreenTouch = InputEventScreenTouch.new()
+			touch.window_id = root.get_window_id()
+			touch.index = 0
+			touch.pressed = down
+			touch.position = root.get_final_transform() * button_center
+			Input.parse_input_event(touch)
+			Input.flush_buffered_events()
+		if down or wait_after_release:
+			await process_frame
 
 
 func _count_nodes(node: Node, type: String) -> int:
