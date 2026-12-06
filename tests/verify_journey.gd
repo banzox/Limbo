@@ -102,32 +102,10 @@ func _verify() -> void:
 	_assert(absf(boy.position.x - 2610.0) < 4.0, "Continue restores saved lantern position")
 	_assert((current_scene.get(&"_embers") as Array).size() == 1, "Continue retains recovered embers")
 
-	var stalker: Node2D = current_scene.get_node("ViaductStalker") as Node2D
-	var encounter_position: Vector2 = stalker.position
-	boy.respawn_at(encounter_position + Vector2(-53.0, -1.0))
-	await _physics(5)
-	_assert(int(stalker.get(&"behaviour")) == 1, "Stalker telegraphs before attacking")
-	await _screenshot("stalker")
-	var died: bool = false
-	for frame: int in range(70):
-		await physics_frame
-		if boy.state == Boy.State.DEAD:
-			died = true
-			break
-	_assert(died, "A committed lunge can defeat the player")
+	boy.die(&"fall")
 	await _physics(36)
 	_assert(boy.state != Boy.State.DEAD and absf(boy.position.x - 2610.0) < 4.0,
 		"Defeat restores the last lit lantern")
-	_assert(int(stalker.get(&"behaviour")) == 0, "Respawn resets the stalker patrol")
-
-	# Crouching outside the sanctuary guardian’s near range stays quiet.
-	var guardian: Node2D = current_scene.get_node("BeaconStalker") as Node2D
-	guardian.call(&"reset_state")
-	_input.call(&"set_simulated_input", Vector2.ZERO, {"crouch": true}, true)
-	boy.respawn_at(guardian.position + Vector2(-85.0, -1.0))
-	await _physics(15)
-	_assert(boy.is_crouching() and int(guardian.get(&"behaviour")) == 0, "Crouching avoids detection at a distance")
-	_input.call(&"clear_simulated_input")
 
 	boy.respawn_at(Vector2(4514.0, 396.0))
 	await create_timer(0.78).timeout

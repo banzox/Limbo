@@ -40,6 +40,7 @@ const GROUND_ACCEL: float = 1400.0
 const GROUND_DECEL: float = 1650.0
 const AIR_ACCEL: float = 920.0
 const AIR_DECEL: float = 260.0
+const AIR_TURN_ACCEL: float = 1220.0
 
 const JUMP_VELOCITY: float = -505.0
 const GRAVITY: float = 1400.0
@@ -62,6 +63,7 @@ var active_ragdoll: BoyRagdoll = null
 
 var _coyote_timer: float = 0.0
 var _jump_buffer_timer: float = 0.0
+var _buffered_jump_released: bool = false
 var _land_timer: float = 0.0
 var _ledge_cooldown: float = 0.0
 var _rope_cooldown: float = 0.0
@@ -123,6 +125,7 @@ func _ready() -> void:
 	collision_mask = 1 | 2 | 8
 	floor_snap_length = 8.0
 	floor_max_angle = deg_to_rad(46.0)
+	floor_constant_speed = true
 	_fall_peak_y = global_position.y
 
 	if rig != null and not rig.foot_planted.is_connected(_on_foot_planted):
@@ -150,6 +153,9 @@ func _physics_process(delta: float) -> void:
 
 	if jump_just_pressed:
 		_jump_buffer_timer = JUMP_BUFFER_TIME
+		_buffered_jump_released = false
+	elif jump_just_released and _jump_buffer_timer > 0.0:
+		_buffered_jump_released = true
 
 	match state:
 		State.IDLE, State.WALK, State.RUN, State.LAND, State.CROUCH, State.CRAWL, State.WADE:
@@ -251,6 +257,7 @@ func respawn_at(pos: Vector2) -> void:
 	oxygen_changed.emit(1.0)
 	_coyote_timer = 0.0
 	_jump_buffer_timer = 0.0
+	_buffered_jump_released = false
 	_ledge_cooldown = 0.1
 	_rope_cooldown = 0.15
 	_ladder_cooldown = 0.15
@@ -345,14 +352,17 @@ func _process_grounded_or_air(delta: float, input_vec: Vector2, jump_just_releas
 	var accel: float = AIR_DECEL if absf(target_speed) <= 1.0 else AIR_ACCEL
 	if grounded:
 		accel = GROUND_DECEL if braking else GROUND_ACCEL
+	elif braking and absf(target_speed) > 1.0:
+		accel = AIR_TURN_ACCEL
 	velocity.x = move_toward(velocity.x, target_speed, accel * delta)
 
-	# Jump (with coyote time and jump buffer; blocked if ceiling prevents standing or while deeply crouching unless sliding)
-	if _jump_buffer_timer > 0.0 and _coyote_timer > 0.0 and not must_crouch:
+	# Jump with coyote time, including short taps buffered before landing.
+	var cleared_to_jump: bool = _jump_buffer_timer > 0.0 and _coyote_timer > 0.0 and not must_crouch
+	if cleared_to_jump:
 		_jump_buffer_timer = 0.0
 		_coyote_timer = 0.0
 		_set_crouch_collider(false)
-		velocity.y = JUMP_VELOCITY
+		velocity.y = JUMP_VELOCITY * 0.65 if _buffered_jump_released else JUMP_VELOCITY
 		var am: Node = get_node_or_null("/root/AudioManager")
 		if am != null:
 			am.call(&"play_sfx", &"jump", 0.08, -6.0)
@@ -360,7 +370,7 @@ func _process_grounded_or_air(delta: float, input_vec: Vector2, jump_just_releas
 		_set_state(State.JUMP)
 
 	# Variable jump height cut on early release
-	if jump_just_released and velocity.y < -150.0:
+	if jump_just_released and velocity.y < -150.0 and not (cleared_to_jump and _buffered_jump_released):
 		velocity.y *= 0.52
 
 	# Gravity with subtle apex hang & crisper descent
@@ -487,6 +497,7 @@ func _process_ledge_hang(input_vec: Vector2, jump_just_pressed: bool, crouch_pre
 		_fall_peak_y = global_position.y
 		_set_state(State.FALL)
 	elif jump_just_pressed or input_vec.y < -0.45 or input_vec.x * facing_dir > 0.45:
+		_jump_buffer_timer = 0.0
 		_begin_mantle(_ledge_corner + Vector2(facing_dir * 14.0, -1.0))
 
 
@@ -552,6 +563,7 @@ func _process_ladder_climb(delta: float, input_vec: Vector2, jump_just_pressed: 
 	var bottom_y: float = _active_ladder.get_bottom_y()
 
 	if jump_just_pressed:
+		_jump_buffer_timer = 0.0
 		_ladder_cooldown = 0.28
 		velocity = Vector2(input_vec.x * 210.0, JUMP_VELOCITY * 0.82)
 		if absf(input_vec.x) > 0.1:
@@ -627,6 +639,7 @@ func _process_rope_swing(delta: float, input_vec: Vector2, jump_just_pressed: bo
 	_fall_peak_y = global_position.y
 
 	if jump_just_pressed:
+		_jump_buffer_timer = 0.0
 		var seg_vel: Vector2 = _grabbed_rope.get_segment_velocity(_rope_seg_idx)
 		velocity = Vector2(seg_vel.x * 1.15 + input_vec.x * 95.0, minf(seg_vel.y * 0.5, 0.0) - 385.0)
 		_grabbed_rope = null
@@ -678,6 +691,7 @@ func _process_push_pull(delta: float, input_vec: Vector2, jump_just_pressed: boo
 		return
 
 	if jump_just_pressed:
+		_jump_buffer_timer = 0.0
 		_release_push_box()
 		velocity.y = JUMP_VELOCITY
 		var am: Node = get_node_or_null("/root/AudioManager")
@@ -743,6 +757,7 @@ func _process_swim_surface(delta: float, input_vec: Vector2, jump_just_pressed: 
 	oxygen_changed.emit(oxygen / MAX_OXYGEN)
 
 	if jump_just_pressed:
+		_jump_buffer_timer = 0.0
 		_swim_escape_timer = SWIM_ESCAPE_GRACE
 		velocity.y = -440.0
 		_active_water.splash_at(global_position.x, -125.0)

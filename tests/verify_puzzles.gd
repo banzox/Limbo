@@ -55,11 +55,11 @@ func _verify() -> void:
 	_game.call(&"respawn_immediately")
 	await _frames(3)
 	_expect_gates(true, true, "Retry from the plaza keeps both passages open")
-	_boy.die(&"stalker")
+	_boy.die(&"spike")
 	await _frames(36)
 	_expect_gates(true, true, "Dying after the grate keeps both passages open")
 
-	await _test_guardian()
+	await _test_pursuit()
 	_input.call(&"clear_simulated_input")
 	root.get_node("AudioManager").call(&"stop_level_ambience")
 	root.get_node("AudioManager").call(&"stop_sfx")
@@ -130,42 +130,57 @@ func _test_basin() -> void:
 	_assert(grate != null and grate.disabled, "The lifted grate clears collision")
 
 
-func _test_guardian() -> void:
-	var guardian: Node2D = current_scene.get_node("BeaconStalker") as Node2D
-	_boy.respawn_at(Vector2(4356.0, 399.0))
-	var wall: StaticBody2D = StaticBody2D.new()
-	wall.position = Vector2(4385.0, 367.0)
-	var collider: CollisionShape2D = CollisionShape2D.new()
-	var shape: RectangleShape2D = RectangleShape2D.new()
-	shape.size = Vector2(11.0, 64.0)
-	collider.shape = shape
-	wall.add_child(collider)
-	current_scene.add_child(wall)
-	await _hold(Vector2.ZERO, {}, 12)
-	_assert(int(guardian.get(&"behaviour")) == 0, "A solid wall prevents the guardian noticing Niran")
-	wall.queue_free()
-	for frame: int in range(12):
-		if int(guardian.get(&"behaviour")) == 1:
+func _test_pursuit() -> void:
+	_game.call(&"open_journey", false)
+	await _frames(12)
+	_boy = current_scene.get_node("Boy") as Boy
+	var giant: Node2D = current_scene.get_node("GiantPursuer") as Node2D
+	_assert(not giant.visible, "The giant waits out of sight before the encounter")
+	_boy.respawn_at(Vector2(575.0, 398.0))
+	await _hold(Vector2.ZERO, {}, 8)
+	var start_x: float = giant.global_position.x
+	_assert(giant.call(&"get_phase_name") == &"REVEAL", "Entering the forest trail reveals the giant")
+	for frame: int in range(250):
+		if giant.call(&"get_phase_name") == &"WINDUP":
 			break
 		await physics_frame
-	await _frames(27)
-	_assert(int(guardian.get(&"behaviour")) == 1, "The guardian holds its windup long enough to react")
+	_assert(giant.call(&"get_phase_name") == &"WINDUP" and giant.global_position.x > start_x + 150.0,
+		"The giant travels after Niran and winds up before striking")
+	await _frames(17)
+	var swung: bool = false
+	_input.call(&"set_simulated_input", Vector2.ZERO, JUMP, true)
+	for frame: int in range(33):
+		await physics_frame
+		swung = swung or giant.call(&"get_phase_name") == &"SWING"
+	_assert(swung and _boy.state != Boy.State.DEAD, "A timed jump avoids the giant's sweep")
 
-	var saw_lunge: bool = false
-	_input.call(&"set_simulated_input", Vector2.RIGHT, JUMP, true)
-	for frame: int in range(27):
-		await physics_frame
-		saw_lunge = saw_lunge or int(guardian.get(&"behaviour")) == 2
-	_assert(saw_lunge and _boy.state != Boy.State.DEAD and _boy.position.y < 370.0,
-		"A timed jump clears the active claw hitbox")
 	_game.call(&"respawn_immediately")
-	_boy.respawn_at(Vector2(4305.0, 399.0))
-	await _hold(Vector2.ZERO, CROUCH, 3)
-	for frame: int in range(135):
-		if _boy.position.x > 4462.0 or _boy.state == Boy.State.DEAD:
+	_boy.respawn_at(Vector2(575.0, 398.0))
+	_input.call(&"clear_simulated_input")
+	var caught: bool = false
+	for frame: int in range(300):
+		if _boy.state == Boy.State.DEAD:
+			caught = true
 			break
-		await _hold(Vector2.RIGHT, CROUCH, 1)
-	_assert(_boy.position.x > 4462.0 and _boy.state != Boy.State.DEAD, "A crouching player can pass the guardian")
+		await physics_frame
+	_assert(caught, "Standing in reach through the windup allows the giant to catch Niran")
+	await _frames(36)
+	_assert(giant.call(&"get_phase_name") == &"DORMANT" and absf(_boy.position.x - 80.0) < 4.0,
+		"Respawn restarts the pursuit from the last checkpoint")
+
+	_boy.respawn_at(Vector2(575.0, 398.0))
+	await _frames(8)
+	_boy.respawn_at(Vector2(920.0, 398.0))
+	_input.call(&"set_simulated_input", Vector2.ZERO, CROUCH, true)
+	var pinned: bool = false
+	for frame: int in range(205):
+		await physics_frame
+		if giant.call(&"get_phase_name") == &"PINNED":
+			pinned = absf(giant.global_position.x - 815.0) < 2.0
+			break
+	_assert(pinned and _boy.state != Boy.State.DEAD, "The tunnel traps the giant at its mouth")
+	await _frames(124)
+	_assert(not giant.visible and int(giant.get(&"resolved_count")) == 1, "The trapped giant retreats and can return later")
 
 
 func _expect_gates(bridge_open: bool, sluice_open: bool, description: String) -> void:

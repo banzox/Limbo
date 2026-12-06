@@ -98,7 +98,7 @@ func play_sfx(sfx_name: StringName, pitch_jitter: float = 0.08, volume_db: float
 	player.play()
 
 
-func play_spatial_sfx(sfx_name: StringName, at: Vector2, volume_db: float = 0.0) -> void:
+func play_spatial_sfx(sfx_name: StringName, at: Vector2, volume_db: float = 0.0, pitch: float = 1.0) -> void:
 	var stream: AudioStream = get_stream(sfx_name)
 	if stream == null or _spatial_sfx_players.is_empty():
 		return
@@ -107,6 +107,7 @@ func play_spatial_sfx(sfx_name: StringName, at: Vector2, volume_db: float = 0.0)
 	player.global_position = at
 	player.stream = stream
 	player.volume_db = volume_db
+	player.pitch_scale = pitch
 	player.play()
 
 
@@ -348,7 +349,7 @@ func _build_sfx_streams() -> void:
 	_streams[&"jump"] = _gen_whoosh(0.14, 150.0, 340.0, 0.32)
 	_streams[&"land_soft"] = _gen_noise_burst(0.11, 105.0, 0.65, 0.35, 0.28)
 	_streams[&"land_heavy"] = _gen_noise_burst(0.19, 78.0, 0.85, 0.45, 0.35)
-	_streams[&"stalker_warning"] = preload("res://assets/audio/stalker_hiss.ogg")
+	_streams[&"colossus_roar"] = preload("res://assets/audio/stalker_hiss.ogg")
 	_streams[&"grab"] = _gen_noise_burst(0.055, 220.0, 0.38, 0.42, 0.15)
 	_streams[&"splash"] = _gen_water_step(0.32, 0.55)
 	_streams[&"bubble"] = _gen_bubble(0.14, 0.32)

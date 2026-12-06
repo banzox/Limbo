@@ -210,6 +210,19 @@ func _test_run_walk_jump_coyote_buffer() -> void:
 	_assert(buffered_jumped, "Jump buffer triggers jump immediately upon landing")
 	input_mgr.call(&"set_simulated_input", Vector2.ZERO, {}, false)
 
+	await _teleport_boy(Vector2(120.0, 355.0))
+	_boy.velocity.y = 260.0
+	await _step_physics(2)
+	input_mgr.call(&"set_simulated_input", Vector2.ZERO, {"jump": true}, true)
+	await _step_physics(2)
+	input_mgr.call(&"set_simulated_input", Vector2.ZERO, {}, true)
+	var launch_speed: float = 0.0
+	for frame: int in range(13):
+		await physics_frame
+		launch_speed = minf(launch_speed, _boy.velocity.y)
+	_assert(launch_speed < -240.0 and launch_speed > -350.0, "A buffered tap stays a short jump after landing")
+	input_mgr.call(&"set_simulated_input", Vector2.ZERO, {}, false)
+
 
 func _test_crouch_crawl_and_ceiling_lock() -> void:
 	print("[Test] Crouch, Crawl Tunnel & Ceiling Check")

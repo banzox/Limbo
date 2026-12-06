@@ -43,7 +43,7 @@ const EMBERS: Dictionary = {
 var _checkpoints: Array[Checkpoint] = []
 var _menu: JourneyMenu
 var _ambient: CanvasModulate
-var _stalkers: Array[HollowStalker] = []
+var _pursuer: GiantPursuer
 var _embers: Array = []
 var _underwater: float = 0.0
 var _beacon_finished: bool = false
@@ -122,24 +122,9 @@ func _restore_journey() -> void:
 
 
 func _build_encounters() -> void:
-	var lower_stalker: HollowStalker = HollowStalker.new()
-	lower_stalker.name = "ViaductStalker"
-	lower_stalker.position = Vector2(2283.0, 400.0)
-	lower_stalker.patrol_half_width = 22.0
-	_add_stalker(lower_stalker)
-
-	var beacon_stalker: HollowStalker = HollowStalker.new()
-	beacon_stalker.name = "BeaconStalker"
-	beacon_stalker.position = Vector2(4415.0, 400.0)
-	beacon_stalker.patrol_half_width = 27.0
-	beacon_stalker.warning_time = 0.65
-	beacon_stalker.lunge_time = 0.29
-	beacon_stalker.recover_time = 1.35
-	beacon_stalker.lunge_speed = 270.0
-	beacon_stalker.eye_color = Color("#d5a4b2")
-	_add_stalker(beacon_stalker)
 	if not GameManager.journey_active:
 		return
+	_build_pursuits()
 	for id: String in EMBERS:
 		if _embers.has(id):
 			continue
@@ -164,11 +149,23 @@ func _build_encounters() -> void:
 	add_child(arrival)
 
 
-func _add_stalker(stalker: HollowStalker) -> void:
-	stalker.target = boy
-	stalker.z_index = 4
-	_stalkers.append(stalker)
-	add_child(stalker)
+func _build_pursuits() -> void:
+	_pursuer = GiantPursuer.new()
+	_pursuer.name = "GiantPursuer"
+	_pursuer.target = boy
+	_pursuer.z_index = 2
+	_pursuer.add_encounter(560.0, 1050.0, 156.0, PackedVector2Array([
+		Vector2(272, 397), Vector2(384, 352), Vector2(446, 352), Vector2(559, 398),
+		Vector2(615, 377), Vector2(648, 377), Vector2(703, 452), Vector2(773, 398), Vector2(815, 398),
+	]), GiantPursuer.Trap.TUNNEL, func() -> bool: return boy.global_position.x >= 886.0 and boy.is_crouching())
+	_pursuer.add_encounter(1670.0, 2140.0, 126.0, PackedVector2Array([
+		Vector2(1570, 204), Vector2(1605, 390), Vector2(1705, 398), Vector2(1870, 398),
+	]), GiantPursuer.Trap.COUNTERWEIGHT, func() -> bool: return counterweight.latched)
+	_pursuer.add_encounter(3415.0, 4080.0, 132.0, PackedVector2Array([
+		Vector2(3140, 258), Vector2(3210, 325), Vector2(3328, 427),
+		Vector2(3445, 438), Vector2(3547, 500), Vector2(3620, 500),
+	]), GiantPursuer.Trap.SLUICE, func() -> bool: return basin_sluice.latched)
+	add_child(_pursuer)
 
 
 func _on_ember_recovered(id: String) -> void:
@@ -225,9 +222,7 @@ func _process(delta: float) -> void:
 		var chasm_tension: float = clampf(1.0 - absf(bx - 2890.0) / 260.0, 0.0, 1.0) * 0.75
 		var spike_tension: float = clampf(1.0 - absf(bx - 4235.0) / 210.0, 0.0, 1.0) * 0.90
 		var swell: float = clampf((bx - 4280.0) / 220.0, 0.0, 1.0)
-		var enemy_tension: float = 0.0
-		for stalker: HollowStalker in _stalkers:
-			enemy_tension = maxf(enemy_tension, stalker.threat())
+		var enemy_tension: float = _pursuer.threat() if _pursuer != null else 0.0
 		AudioManager.set_tension(maxf(maxf(chasm_tension, spike_tension), enemy_tension))
 		AudioManager.set_emotional_swell(1.0 if _beacon_finished else swell)
 

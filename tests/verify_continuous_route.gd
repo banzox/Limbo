@@ -59,7 +59,7 @@ func _run() -> void:
 	await _jump(45)
 	_assert(_boy.position.x > 2025.0 and _boy.position.y < 245.0, "Climb the bridge wall using the crate")
 
-	# Cross above the first patrol and come off the ladder onto solid decking.
+	# Come off the ladder onto the solid decking.
 	await _move_to(2214.0)
 	await _jump(46)
 	await _move_to(2364.0)
@@ -85,7 +85,9 @@ func _run() -> void:
 	await _move_to(4170.0, {}, 220)
 	_assert(_boy.position.x > 4160.0 and _boy.is_on_floor(), "Leave the pool and reach the final approach on foot")
 
-	# Jump the spikes and avoid the returning stalker before reaching the beacon.
+	var giant: Node = _room.get_node("GiantPursuer")
+	_assert(int(giant.get(&"resolved_count")) == 3, "Escape all three pursuits using the tunnel, counterweight and valve")
+	# Jump the spikes before reaching the beacon.
 	await _jump(49)
 	await _move_to(4350.0)
 	await _jump(49)

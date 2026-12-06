@@ -1,8 +1,8 @@
 # Umbra: Toward the Light
 
-Umbra is an original atmospheric 2D puzzle-platformer. Niran is the lantern courier, with an original painted teal coat, copper scarf, and a joint-driven costume. Begin or continue your journey from the title screen. Cross the eight areas of the existing room, evade the stalkers, and restore the beacon. Three optional embers can be recovered along the route. Let the crate settle on the bridge plate, then use Grab near the flooded valve to lift the basin grate. The sanctuary guardian telegraphs its strike, leaving time to crouch past or jump over it. Four lanterns save your position. Embers remain recovered after death or when you return to the title. The viaduct, grotto and sanctuary each have their own scenery.
+Umbra is an original atmospheric 2D puzzle-platformer. Niran is the lantern courier, with an original painted teal coat, copper scarf, and a joint-driven costume. Begin or continue from the title screen and cross the eight areas of the existing room to restore the beacon. A giant pursuer returns in the forest, on the bridge and at the flooded basin. Crawl under the tunnel roof, settle the crate on the bridge plate, and use Grab at the submerged valve to pin the giant and drive it away. It winds up before sweeping at Niran, leaving time to jump or reach shelter. Four lanterns save your position. The three optional embers remain recovered after defeat or a return to the title.
 
-Painted landscapes crossfade behind the six depth layers as Niran moves between the forest, aqueduct, grotto and sanctuary. Each region has its own ambience. The score develops into an eighteen-second theme near the beacon, and the world mix muffles gradually while Niran dives. The chain, sluice and stalker warnings use positional sound.
+Painted landscapes crossfade behind the six depth layers as Niran moves between the forest, aqueduct, grotto and sanctuary. Each region has its own ambience. The score develops into an eighteen-second theme near the beacon, and the world mix muffles gradually while Niran dives. The giant, chain and sluice use positional sound.
 
 ## Run
 

@@ -72,7 +72,7 @@ func _test_audio_phase2_features() -> void:
 		_assert(loop != null and loop.loop and loop.get_length() >= 10.0, "Extended ambience loop is ready: %s" % key)
 	var tension: AudioStreamWAV = am.call(&"get_stream", &"amb_tension_low") as AudioStreamWAV
 	_assert(tension != null and tension.loop_mode == AudioStreamWAV.LOOP_FORWARD, "Tension stem loops")
-	for cue: StringName in [&"gate_latch", &"sluice_release", &"stalker_warning"]:
+	for cue: StringName in [&"gate_latch", &"sluice_release", &"colossus_roar"]:
 		var sound: AudioStreamOggVorbis = am.call(&"get_stream", cue) as AudioStreamOggVorbis
 		_assert(sound != null and not sound.loop, "Spatial cue plays once: %s" % cue)
 
