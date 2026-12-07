@@ -248,7 +248,7 @@ func _on_canvas_draw() -> void:
 	if _canvas == null:
 		return
 
-	# Draw floating virtual joystick (subtle idle hint on touch if not touched, full ring when active).
+	# Draw floating virtual joystick (subtle idle hint when untouched, full ring when active).
 	if _joy_alpha > 0.01:
 		var r: float = JOY_RADIUS * _effective_scale
 		var kr: float = JOY_KNOB_RADIUS * _effective_scale
@@ -258,6 +258,15 @@ func _on_canvas_draw() -> void:
 		_canvas.draw_arc(_joy_center, r, 0.0, TAU, 40, rim_col, 2.0, true)
 		var knob_pos: Vector2 = _joy_center + _joy_knob_offset
 		_canvas.draw_circle(knob_pos, kr, Color(0.92, 0.95, 1.0, _ui_opacity * 1.25 * _joy_alpha))
+	elif not edit_mode and _safe_rect.has_area():
+		var hint_r: float = JOY_RADIUS * _effective_scale * 0.72
+		var hint_center: Vector2 = Vector2(
+			_safe_rect.position.x + 128.0 * _effective_scale,
+			_safe_rect.end.y - 116.0 * _effective_scale
+		)
+		var hint_col: Color = Color(0.86, 0.90, 0.98, _ui_opacity * 0.34)
+		_canvas.draw_arc(hint_center, hint_r, 0.0, TAU, 32, hint_col, 1.6, true)
+		_canvas.draw_circle(hint_center, 11.0 * _effective_scale, Color(0.86, 0.90, 0.98, _ui_opacity * 0.28))
 
 	# Draw right-hand translucent action buttons with procedural minimalist icons.
 	for btn_name in [&"jump", &"grab", &"crouch"]:
@@ -346,6 +355,18 @@ func _save_layout() -> void:
 		var off: Vector2 = _button_offsets.get(btn_name, Vector2.ZERO) as Vector2
 		layout["%s_offset" % String(btn_name)] = [off.x, off.y]
 	sm.call(&"set_touch_layout", layout)
+
+
+func set_layout_scale(new_scale: float) -> void:
+	_ui_scale = clampf(new_scale, 0.7, 1.5)
+	_save_layout()
+	_update_layout()
+
+
+func set_layout_opacity(new_opacity: float) -> void:
+	_ui_opacity = clampf(new_opacity, 0.15, 0.85)
+	_save_layout()
+	_queue_redraw()
 
 
 func _on_settings_changed(key: String, _value: Variant) -> void:

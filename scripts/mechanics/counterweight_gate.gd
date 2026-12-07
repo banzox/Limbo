@@ -172,6 +172,8 @@ func _draw_lever(charge: Color) -> void:
 	draw_line(support - Vector2(8.0, 0), support + Vector2(8.0, 0), IRON.lightened(0.20), 3.0, true)
 	var glow: float = 0.24 + sin(_clock * 5.4) * 0.08 if _lever_near else 0.10
 	draw_circle(LEVER_OFFSET, 18.0, Color(charge, glow), true, -1.0, true)
+	if _lever_near and latched and not release_requested:
+		draw_arc(LEVER_OFFSET, 21.0 + sin(_clock * 6.0) * 2.5, 0.0, TAU, 24, Color(EMBER.lightened(0.25), 0.62), 1.6, true)
 	draw_circle(LEVER_OFFSET, 9.0, IRON.lightened(0.25), true, -1.0, true)
 	var grip: Vector2 = LEVER_OFFSET + Vector2(13.0, 6.0) if release_requested else LEVER_OFFSET + Vector2(-12.0, -13.0)
 	draw_line(LEVER_OFFSET, grip, charge, 4.0, true)

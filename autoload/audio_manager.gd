@@ -362,6 +362,12 @@ func _build_sfx_streams() -> void:
 	_streams[&"gate_latch"] = preload("res://assets/audio/chain_release.ogg")
 	_streams[&"sluice_release"] = preload("res://assets/audio/sluice_release.ogg")
 	_streams[&"death"] = _gen_death_impact(0.42, 0.62)
+	_streams[&"electric_zap"] = _gen_electric_zap(0.36, 0.55)
+	_streams[&"switch_click"] = _gen_metallic_tap(0.11, 290.0, 610.0, 0.34)
+	_streams[&"wood_break"] = _gen_noise_burst(0.28, 138.0, 0.45, 0.85, 0.36)
+	_streams[&"near_miss"] = _gen_whoosh(0.24, 520.0, 140.0, 0.36)
+	_streams[&"stalker_step"] = _gen_metallic_tap(0.11, 410.0, 880.0, 0.44)
+	_streams[&"stalker_hiss"] = _gen_noise_burst(0.32, 620.0, 0.20, 0.78, 0.48)
 
 
 func _build_ambience_streams() -> void:
@@ -507,34 +513,16 @@ func _gen_death_impact(duration: float, amp: float) -> AudioStreamWAV:
 	return _make_wav(samples)
 
 
-func _make_loop_wav(samples: PackedFloat32Array) -> AudioStreamWAV:
-	# Crossfade tail into head over 512 samples for click-free seamless looping
-	var fade: int = mini(512, samples.size() / 6)
-	if fade > 4:
-		var n: int = samples.size()
-		for i in range(fade):
-			var w: float = float(i) / float(fade)
-			var tail_idx: int = n - fade + i
-			var blended: float = lerpf(samples[tail_idx], samples[i], w)
-			samples[i] = blended
-			samples[tail_idx] = blended
-	var wav: AudioStreamWAV = _make_wav(samples)
-	wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
-	wav.loop_begin = 0
-	wav.loop_end = samples.size()
-	return wav
-
-
-func _gen_tension_loop(duration: float, amp: float) -> AudioStreamWAV:
-	var count: int = maxi(256, int(duration * SAMPLE_RATE))
+func _gen_electric_zap(duration: float, amp: float) -> AudioStreamWAV:
+	var count: int = maxi(64, int(duration * SAMPLE_RATE))
 	var samples: PackedFloat32Array = PackedFloat32Array()
 	samples.resize(count)
-	var c1: float = float(roundi(48.0 * duration))
-	var c2: float = float(roundi(72.0 * duration))
-	var c3: float = float(roundi(145.0 * duration))
+	var phase: float = 0.0
 	for i in range(count):
 		var t: float = float(i) / float(count)
-		var pulse: float = 0.65 + 0.35 * sin(TAU * 2.0 * t)
-		var sub: float = sin(TAU * c1 * t) * 0.55 + sin(TAU * c2 * t + 0.4) * 0.35 + sin(TAU * c3 * t) * 0.15
-		samples[i] = clampf(sub * pulse * amp, -0.92, 0.92)
-	return _make_loop_wav(samples)
+		var env: float = exp(-t * 5.2) * minf(1.0, t * 48.0)
+		phase += TAU * lerpf(210.0, 88.0, t) / float(SAMPLE_RATE)
+		var buzz: float = signf(sin(phase)) * 0.45 + sin(phase * 2.7) * 0.30
+		var crackle: float = _rng.randf_range(-0.65, 0.65) if (i % 7 < 3) else 0.0
+		samples[i] = clampf((buzz + crackle) * env * amp, -0.95, 0.95)
+	return _make_wav(samples)

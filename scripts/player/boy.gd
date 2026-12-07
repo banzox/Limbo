@@ -71,6 +71,11 @@ var _ladder_cooldown: float = 0.0
 var _bubble_timer: float = 0.0
 var _swim_escape_timer: float = 0.0
 
+var _was_crouching_input: bool = false
+var _slide_timer: float = 0.0
+var _slide_cooldown: float = 0.0
+var _slide_dir: float = 1.0
+var _turn_puff_cooldown: float = 0.0
 var _is_crouching_shape: bool = false
 var _fall_peak_y: float = 0.0
 var _last_air_vy: float = 0.0
@@ -177,7 +182,12 @@ func _physics_process(delta: float) -> void:
 		State.SWIM_DIVE:
 			_process_swim_dive(delta, input_vec)
 
+	_was_crouching_input = crouch_pressed
 	_update_rig(delta)
+
+
+func is_sliding() -> bool:
+	return _slide_timer > 0.0
 
 
 func get_state_name() -> String:
@@ -268,6 +278,10 @@ func respawn_at(pos: Vector2) -> void:
 	_bubble_timer = 0.0
 	_swim_escape_timer = 0.0
 	_push_effort = 0.0
+	_slide_timer = 0.0
+	_slide_cooldown = 0.0
+	_was_crouching_input = false
+	_turn_puff_cooldown = 0.0
 
 	_set_crouch_collider(false)
 	if rig != null:
@@ -284,6 +298,9 @@ func _tick_timers(delta: float) -> void:
 	_rope_cooldown = maxf(0.0, _rope_cooldown - delta)
 	_ladder_cooldown = maxf(0.0, _ladder_cooldown - delta)
 	_swim_escape_timer = maxf(0.0, _swim_escape_timer - delta)
+	_slide_timer = maxf(0.0, _slide_timer - delta)
+	_slide_cooldown = maxf(0.0, _slide_cooldown - delta)
+	_turn_puff_cooldown = maxf(0.0, _turn_puff_cooldown - delta)
 
 
 func _process_grounded_or_air(delta: float, input_vec: Vector2, jump_just_released: bool, grab_pressed: bool, crouch_pressed: bool) -> void:
@@ -326,16 +343,29 @@ func _process_grounded_or_air(delta: float, input_vec: Vector2, jump_just_releas
 			_enter_rope(rope_hit["rope"] as PhysicsRope, int(rope_hit["index"]), float(rope_hit["t"]))
 			return
 
-	# Crouch / Crawl handling
+	# Crouch / Quick Slide / Crawl handling
+	var crouch_just_pressed: bool = crouch_pressed and not _was_crouching_input
+	if grounded and crouch_just_pressed and not _is_crouching_shape and _slide_cooldown <= 0.0 and absf(velocity.x) >= 185.0:
+		_slide_timer = 0.24
+		_slide_cooldown = 0.50
+		_slide_dir = signf(velocity.x)
+		_spawn_puff(global_position, Vector2(-_slide_dir * 38.0, -14.0), 6.2)
+		var am_s: Node = get_node_or_null("/root/AudioManager")
+		if am_s != null:
+			am_s.call(&"play_sfx", &"near_miss", 0.06, -9.0, 1.35)
+
 	var must_crouch: bool = _has_ceiling_above()
-	var wants_crouch: bool = (grounded and (crouch_pressed or input_vec.y > 0.6)) or must_crouch
+	var wants_crouch: bool = (grounded and (crouch_pressed or input_vec.y > 0.6)) or must_crouch or (_slide_timer > 0.0 and grounded)
 	if _is_crouching_shape != wants_crouch:
 		_set_crouch_collider(wants_crouch)
 
 	# Horizontal acceleration & facing
 	var target_speed: float = 0.0
 	var mag_x: float = absf(input_vec.x)
-	if mag_x > 0.05:
+	if _slide_timer > 0.0 and grounded:
+		target_speed = _slide_dir * lerpf(CRAWL_SPEED * 1.1, 315.0, _slide_timer / 0.24)
+		facing_dir = _slide_dir
+	elif mag_x > 0.05:
 		if _is_crouching_shape:
 			target_speed = input_vec.x * CRAWL_SPEED
 		elif _active_water != null and _active_water.get_submersion_depth(global_position) >= 6.0 and grounded:
@@ -349,9 +379,13 @@ func _process_grounded_or_air(delta: float, input_vec: Vector2, jump_just_releas
 			facing_dir = signf(input_vec.x)
 
 	var braking: bool = absf(target_speed) <= 1.0 or target_speed * velocity.x < 0.0
+	var reversing_fast: bool = grounded and target_speed * velocity.x < -10.0 and absf(velocity.x) > 165.0
+	if reversing_fast and _turn_puff_cooldown <= 0.0:
+		_turn_puff_cooldown = 0.18
+		_spawn_puff(global_position, Vector2(signf(velocity.x) * 28.0, -12.0), 4.8)
 	var accel: float = AIR_DECEL if absf(target_speed) <= 1.0 else AIR_ACCEL
 	if grounded:
-		accel = GROUND_DECEL if braking else GROUND_ACCEL
+		accel = GROUND_DECEL * (1.28 if reversing_fast else 1.0) if braking else GROUND_ACCEL
 	elif braking and absf(target_speed) > 1.0:
 		accel = AIR_TURN_ACCEL
 	velocity.x = move_toward(velocity.x, target_speed, accel * delta)
@@ -359,6 +393,7 @@ func _process_grounded_or_air(delta: float, input_vec: Vector2, jump_just_releas
 	# Jump with coyote time, including short taps buffered before landing.
 	var cleared_to_jump: bool = _jump_buffer_timer > 0.0 and _coyote_timer > 0.0 and not must_crouch
 	if cleared_to_jump:
+		_slide_timer = 0.0
 		_jump_buffer_timer = 0.0
 		_coyote_timer = 0.0
 		_set_crouch_collider(false)
@@ -852,17 +887,36 @@ func _update_rig(delta: float) -> void:
 	elif state == State.LEDGE_HANG:
 		poi_override = _ledge_corner + Vector2(facing_dir * 20.0, -18.0)
 
+	var pursuer_info: Dictionary = _query_nearest_pursuer()
 	rig.update_pose(delta, {
 		"state": int(state),
 		"velocity": velocity,
 		"is_grounded": is_on_floor(),
 		"crouching": _is_crouching_shape,
+		"sliding": _slide_timer > 0.0,
 		"facing": facing_dir,
 		"push_effort": _push_effort,
 		"climb_phase": _ladder_climb_phase,
 		"mantle_progress": clampf(_ledge_climb_timer / 0.30, 0.0, 1.0) if state == State.LEDGE_CLIMB else 0.0,
 		"poi_world_override": poi_override,
+		"pursuer_world": pursuer_info.get("world_pos", Vector2.ZERO),
+		"chase_threat": float(pursuer_info.get("threat", 0.0)),
 	})
+
+
+func _query_nearest_pursuer() -> Dictionary:
+	if get_tree() == null:
+		return {}
+	var best_threat: float = 0.0
+	var best_pos: Vector2 = Vector2.ZERO
+	for node: Node in get_tree().get_nodes_in_group(&"pursuers"):
+		if is_instance_valid(node) and node.has_method(&"get_chase_focus"):
+			var focus: Dictionary = node.call(&"get_chase_focus") as Dictionary
+			var threat: float = float(focus.get("threat", 0.0))
+			if bool(focus.get("active", false)) and threat > best_threat:
+				best_threat = threat
+				best_pos = focus.get("world_pos", Vector2.ZERO) as Vector2
+	return {"threat": best_threat, "world_pos": best_pos}
 
 
 func _set_state(new_state: State) -> void:

@@ -159,20 +159,24 @@ func update_pose(delta: float, params: Dictionary) -> void:
 	_land_squash = move_toward(_land_squash, 0.0, delta * 3.8)
 	_hand_ik_blend = move_toward(_hand_ik_blend, 1.0 if _hand_ik_enabled else 0.0, delta * 12.0)
 
+	var sliding: bool = bool(params.get("sliding", false))
+	var chase_threat: float = clampf(float(params.get("chase_threat", 0.0)), 0.0, 1.0)
+	var pursuer_world: Vector2 = params.get("pursuer_world", Vector2.ZERO) as Vector2
+
 	var target_crouch: float = 1.0 if crouching else 0.0
 	_current_crouch = lerpf(_current_crouch, target_crouch, 1.0 - exp(-14.0 * delta))
 
 	# Determine pelvis crouch offset, lean, and cycle speeds from state & physics velocity.
 	var horiz_speed: float = absf(vel.x)
-	var target_lean: float = clampf(vel.x * facing_dir * 0.0011, -0.22, 0.28)
-	var pelvis_y: float = -27.6 + _current_crouch * 14.0 + _land_squash * 6.8 + sin(_breath_phase) * 0.52
+	var target_lean: float = clampf(vel.x * facing_dir * (0.0013 + chase_threat * 0.0005), -0.25, 0.36)
+	var pelvis_y: float = -27.6 + _current_crouch * (15.5 if sliding else 14.0) + _land_squash * 6.8 + sin(_breath_phase * (1.0 + chase_threat * 0.9)) * 0.52
 
 	# State enum mirror (matches Boy.State):
 	# 0:IDLE, 1:WALK, 2:RUN, 3:JUMP, 4:FALL, 5:LAND, 6:CROUCH, 7:CRAWL,
 	# 8:LEDGE_HANG, 9:LEDGE_CLIMB, 10:LADDER_CLIMB, 11:ROPE_SWING, 12:PUSH_PULL,
 	# 13:WADE, 14:SWIM_SURFACE, 15:SWIM_DIVE, 16:DEAD
 	if state == 6 or state == 7:
-		target_lean = 1.16 if state == 7 else 1.04
+		target_lean = 0.72 if sliding else (1.16 if state == 7 else 1.04)
 	elif state == 12:
 		var effort: float = float(params.get("push_effort", 1.0))
 		target_lean = 0.28 * effort
@@ -298,8 +302,8 @@ func update_pose(delta: float, params: Dictionary) -> void:
 	_solve_two_bone_ik(bone_upper_arm_l, bone_forearm_l, target_l_chest, UPPER_ARM_LEN, FOREARM_LEN, -1.0)
 	_solve_two_bone_ik(bone_upper_arm_r, bone_forearm_r, target_r_chest, UPPER_ARM_LEN, FOREARM_LEN, -1.0)
 
-	# Procedural Head-Look toward nearest POIMarker or velocity direction
-	_update_head_look(delta, vel, params.get("poi_world_override", null))
+	# Procedural Head-Look toward nearest POIMarker or threat glance during active pursuit
+	_update_head_look(delta, vel, params.get("poi_world_override", null), pursuer_world, chase_threat)
 	_update_eyes_blink(delta)
 	_update_scarf(delta, vel)
 	_update_cloak_and_hair(delta, vel, crouching)
@@ -420,7 +424,7 @@ func _probe_foot_ray(ray: RayCast2D, local_x: float) -> Dictionary:
 	return {"y": clampf(hit_local.y, -9.0, 9.0), "slope": slope, "hit": n.y < -0.4}
 
 
-func _update_head_look(delta: float, vel: Vector2, poi_override: Variant) -> void:
+func _update_head_look(delta: float, vel: Vector2, poi_override: Variant, pursuer_world: Vector2 = Vector2.ZERO, chase_threat: float = 0.0) -> void:
 	var best_world: Vector2 = Vector2.ZERO
 	var found_poi: bool = false
 	if poi_override is Vector2:
@@ -445,7 +449,13 @@ func _update_head_look(delta: float, vel: Vector2, poi_override: Variant) -> voi
 
 	var target_angle: float = 0.0
 	var gaze_shift: Vector2 = Vector2.ZERO
-	if found_poi:
+	if chase_threat >= 0.45 and pursuer_world != Vector2.ZERO and poi_override == null:
+		var glance_pulse: float = maxf(0.0, sin(_cloak_time * 3.8))
+		var p_local: Vector2 = to_local(pursuer_world) - Vector2(0.0, -54.0)
+		var back_glint: float = -0.95 * glance_pulse if p_local.x < 0.0 else 0.95 * glance_pulse
+		target_angle = lerpf(-_current_lean * 0.35, -0.34, glance_pulse * chase_threat)
+		gaze_shift = Vector2(back_glint, clampf(p_local.y * 0.01, -0.5, 0.5))
+	elif found_poi:
 		_last_head_look_world = best_world
 		var dir_local: Vector2 = (to_local(best_world) - Vector2(0.0, -58.0)).normalized()
 		var pitch: float = atan2(dir_local.y, maxf(0.25, absf(dir_local.x)))

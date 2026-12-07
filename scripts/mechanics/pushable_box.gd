@@ -11,6 +11,9 @@ extends RigidBody2D
 var _initial_transform: Transform2D
 var _visual_root: Node2D = null
 var _collision: CollisionShape2D = null
+var _pending_body_transform: bool = false
+var _target_body_transform: Transform2D
+var _target_body_velocity: Vector2 = Vector2.ZERO
 
 
 func _ready() -> void:
@@ -46,11 +49,32 @@ func apply_push_velocity(target_vx: float) -> void:
 	linear_velocity.x = lerpf(linear_velocity.x, target_vx, 0.45)
 
 
-func reset_state() -> void:
+func place_at(world_pos: Vector2, vel: Vector2 = Vector2.ZERO) -> void:
+	var target_xform: Transform2D = Transform2D(0.0, world_pos)
+	_target_body_transform = target_xform
+	_target_body_velocity = vel
+	_pending_body_transform = true
 	sleeping = false
-	linear_velocity = Vector2.ZERO
+	linear_velocity = vel
 	angular_velocity = 0.0
-	global_transform = _initial_transform
+	global_transform = target_xform
+	PhysicsServer2D.body_set_state(get_rid(), PhysicsServer2D.BODY_STATE_TRANSFORM, target_xform)
+	PhysicsServer2D.body_set_state(get_rid(), PhysicsServer2D.BODY_STATE_LINEAR_VELOCITY, vel)
+	PhysicsServer2D.body_set_state(get_rid(), PhysicsServer2D.BODY_STATE_ANGULAR_VELOCITY, 0.0)
+	PhysicsServer2D.body_set_state(get_rid(), PhysicsServer2D.BODY_STATE_SLEEPING, false)
+
+
+func reset_state() -> void:
+	place_at(_initial_transform.origin, Vector2.ZERO)
+
+
+func _integrate_forces(state: PhysicsDirectBodyState2D) -> void:
+	if _pending_body_transform:
+		_pending_body_transform = false
+		state.transform = _target_body_transform
+		state.linear_velocity = _target_body_velocity
+		state.angular_velocity = 0.0
+		state.sleeping = false
 
 
 func _rebuild_box() -> void:

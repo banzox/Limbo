@@ -7,7 +7,7 @@ const GRATE_TOP: Vector2 = Vector2(105.0, -238.0)
 const GRATE_SIZE: Vector2 = Vector2(22.0, 202.0)
 const TRAVEL: float = 204.0
 const OPEN_TIME: float = 0.78
-const REACH: float = 51.0
+const REACH: float = 58.0
 const REAR_TOP: Vector2 = Vector2(-105.0, -62.0)
 const REAR_TRAVEL: float = 120.0
 const REAR_SECONDS: float = 0.30
@@ -83,7 +83,7 @@ func _physics_process(delta: float) -> void:
 			_update_grate()
 		return
 	var can_reach: bool = player.state == Boy.State.SWIM_DIVE and (
-		player.global_position.x >= global_position.x - 32.0
+		player.global_position.x >= global_position.x - 40.0
 		and (player.global_position + Vector2.UP * 28.0).distance_to(global_position) <= REACH
 	)
 	if can_reach and InputManager.is_grab_just_pressed():
@@ -125,6 +125,8 @@ func _draw() -> void:
 		draw_circle(pipe[index], 3.0, cue, true, -1.0, true)
 
 	draw_circle(Vector2.ZERO, 20.0, Color(cue, 0.13 if _near_valve or latched else 0.065), true, -1.0, true)
+	if _near_valve and not latched:
+		draw_arc(Vector2.ZERO, 23.0 + sin(_clock * 6.0) * 2.5, 0.0, TAU, 28, Color(SIGNAL_HIGH, 0.55), 1.6, true)
 	draw_circle(Vector2.ZERO, 13.5, STEEL, true, -1.0, true)
 	draw_arc(Vector2.ZERO, 11.1, 0.0, TAU, 24, cue, 2.2, true)
 	for spoke: int in range(3):

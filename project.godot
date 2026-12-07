@@ -1,21 +1,25 @@
 ; Engine configuration file.
 ; It's best edited using the editor UI and not directly,
-; since the properties are not always visible here.
+; since the parameters that go here are not all obvious.
+;
+; Format:
+;   [section] ; section goes between []
+;   param=value ; assign values to parameters
 
 config_version=5
+
+[animation]
+
+compatibility/default_parent_skeleton_in_mesh_instance_3d=true
 
 [application]
 
 config/name="Umbra: Toward the Light"
 config/version="0.4.0"
-config/quit_on_go_back=false
 run/main_scene="res://scenes/ui/title.tscn"
-config/features=PackedStringArray("4.4", "GL Compatibility")
+config/quit_on_go_back=false
+config/features=PackedStringArray("4.7", "GL Compatibility")
 config/icon="res://icon.svg"
-
-[audio]
-
-buses/default_bus_layout="res://default_bus_layout.tres"
 
 [autoload]
 
@@ -29,9 +33,9 @@ GameManager="*res://autoload/game_manager.gd"
 window/size/viewport_width=1280
 window/size/viewport_height=720
 window/stretch/mode="canvas_items"
-window/stretch/mode.android="viewport"
 window/stretch/aspect="expand"
 window/handheld/orientation=4
+window/stretch/mode.android="viewport"
 
 [input]
 

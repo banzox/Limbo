@@ -1,0 +1,15 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/mechanics/toggle_switch.gd" id="1_ts"]
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_ts"]
+radius = 44.0
+
+[node name="ToggleSwitch" type="Area2D"]
+collision_layer = 0
+collision_mask = 4
+script = ExtResource("1_ts")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+position = Vector2(0, -14)
+shape = SubResource("CircleShape2D_ts")

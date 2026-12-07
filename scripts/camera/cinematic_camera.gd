@@ -81,6 +81,14 @@ func _physics_process(delta: float) -> void:
 	var desired_zoom: Vector2 = base_zoom * lerpf(1.0, 0.90, speed_ratio * 0.75)
 
 	var target_world: Vector2 = _target.global_position
+	var chase_data: Dictionary = _find_active_chase()
+	if bool(chase_data.get("active", false)):
+		var threat: float = clampf(float(chase_data.get("threat", 0.0)), 0.0, 1.0)
+		var pursuer_pos: Vector2 = chase_data.get("world_pos", target_world) as Vector2
+		target_world = target_world.lerp(pursuer_pos, 0.22 * threat)
+		desired_zoom *= lerpf(1.0, 0.87, threat)
+		desired_lx *= lerpf(1.0, 0.62, threat)
+
 	if not zone.is_empty():
 		var z_zoom: Variant = zone.get("target_zoom", Vector2.ZERO)
 		if z_zoom is Vector2 and (z_zoom as Vector2).x > 0.1:
@@ -181,4 +189,19 @@ func _get_highest_priority_zone() -> Dictionary:
 		if p >= best_p:
 			best = z
 			best_p = p
+	return best
+
+
+func _find_active_chase() -> Dictionary:
+	if get_tree() == null:
+		return {}
+	var best: Dictionary = {}
+	var best_threat: float = 0.0
+	for p: Node in get_tree().get_nodes_in_group(&"pursuers"):
+		if is_instance_valid(p) and p.has_method(&"get_chase_focus"):
+			var focus: Dictionary = p.call(&"get_chase_focus") as Dictionary
+			var threat: float = float(focus.get("threat", 0.0))
+			if bool(focus.get("active", false)) and threat > best_threat:
+				best_threat = threat
+				best = focus
 	return best

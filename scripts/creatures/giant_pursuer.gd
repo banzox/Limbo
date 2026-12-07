@@ -4,6 +4,8 @@ extends Node2D
 signal encounter_started(trap: Trap)
 signal trap_triggered(trap: Trap)
 signal encounter_resolved(trap: Trap)
+signal step_shockwave(world_pos: Vector2, strength: float)
+signal near_miss_dodged(world_pos: Vector2)
 
 enum Phase { DORMANT, WARNING, PURSUIT, WINDUP, SWING, PINNED, RETREAT }
 enum Trap { TUNNEL, COUNTERWEIGHT, SLUICE }
@@ -32,6 +34,7 @@ var _distance: float = 0.0
 var _clock: float = 0.0
 var _motion_phase: float = 0.0
 var _velocity: float = 0.0
+var _swing_struck: bool = false
 var _visual: GiantPursuerVisual
 
 
@@ -50,12 +53,15 @@ func add_encounter(trap: Trap, entry: Rect2, speed: float, points: PackedVector2
 
 func _ready() -> void:
 	add_to_group(&"resettable")
+	add_to_group(&"pursuers")
 	reset_state()
 
 
 func reset_state() -> void:
-	match GameManager.active_checkpoint_id:
-		"cp_bridge": _next = 1
+	var gm: Node = get_node_or_null("/root/GameManager")
+	var cp_id: String = String(gm.get(&"active_checkpoint_id")) if gm != null else ""
+	match cp_id:
+		"cp_ruins", "cp_bridge": _next = 1
 		"cp_chasm", "cp_bank": _next = 2
 		"cp_spikes": _next = 3
 		_: _next = 0
@@ -63,6 +69,7 @@ func reset_state() -> void:
 	_distance = 0.0
 	_motion_phase = 0.0
 	_velocity = 0.0
+	_swing_struck = false
 	if _visual != null:
 		_visual.reset_pose()
 	_enter(Phase.DORMANT)
@@ -79,12 +86,23 @@ func threat() -> float:
 	return 0.0
 
 
+func get_chase_focus() -> Dictionary:
+	if phase in [Phase.WARNING, Phase.PURSUIT, Phase.WINDUP, Phase.SWING]:
+		return {
+			"active": true,
+			"world_pos": global_position + Vector2(20.0, -54.0),
+			"threat": threat(),
+		}
+	return {"active": false}
+
+
 func get_phase_name() -> StringName:
 	return StringName(Phase.keys()[phase])
 
 
 func _physics_process(delta: float) -> void:
-	if GameManager.state != GameManager.GameState.PLAYING or not is_instance_valid(target) or target.state == Boy.State.DEAD:
+	var gm: Node = get_node_or_null("/root/GameManager")
+	if gm == null or int(gm.get(&"state")) != 1 or not is_instance_valid(target) or int(target.get(&"state")) == 16:
 		return
 	if phase == Phase.DORMANT:
 		_start_next()
@@ -100,16 +118,31 @@ func _physics_process(delta: float) -> void:
 			if _clock >= WARNING_TIME:
 				_enter(Phase.PURSUIT)
 		Phase.PURSUIT:
-			motion = encounter.speed
+			# Subtle rubber-banding keeps chases dramatic without violating trap distances
+			var gap_x: float = target.global_position.x - global_position.x
+			var pace_scale: float = 1.0
+			if gap_x > 240.0:
+				pace_scale = lerpf(1.0, 1.15, clampf((gap_x - 240.0) / 140.0, 0.0, 1.0))
+			elif gap_x < 90.0:
+				pace_scale = 0.94
+			motion = encounter.speed * pace_scale
 			if _clock >= 0.28 and _can_wind_up():
 				_enter(Phase.WINDUP)
 				motion = 0.0
 		Phase.WINDUP:
 			if _clock >= WINDUP_TIME:
+				_swing_struck = false
 				_enter(Phase.SWING)
 		Phase.SWING:
 			motion = encounter.speed * 0.52
 			if _clock >= SWING_TIME:
+				if not _swing_struck and int(target.get(&"state")) != 16 and global_position.distance_to(target.global_position) <= 108.0:
+					near_miss_dodged.emit(target.global_position)
+					var am_nm: Node = get_node_or_null("/root/AudioManager")
+					if am_nm != null:
+						am_nm.call(&"play_sfx", &"near_miss", 0.08, -4.0)
+					if gm != null:
+						gm.call(&"request_camera_shake", 0.22, 0.20)
 				_enter(Phase.PURSUIT)
 		Phase.PINNED:
 			if _clock >= 0.92:
@@ -130,21 +163,25 @@ func _physics_process(delta: float) -> void:
 	_distance = next_distance
 	global_position = encounter.route.sample_baked(_distance)
 
-	# The route ends where the giant physically meets the device. The device owns
-	# its interlock and can decline to fire until Niran is on the safe side.
 	if phase in [Phase.PURSUIT, Phase.WINDUP, Phase.SWING] and _distance >= route_length:
 		if bool(encounter.spring_trap.call()):
 			_enter(Phase.PINNED)
 			_velocity = 0.0
 			resolved_count += 1
 			trap_triggered.emit(encounter.trap)
-			GameManager.request_camera_shake(0.25, 0.34)
+			_broadcast_shockwave(global_position, 1.0)
+			if gm != null:
+				gm.call(&"request_camera_shake", 0.28, 0.36)
 
 	var previous_step: int = floori(_motion_phase / PI)
 	_motion_phase += distance_moved / 32.0
 	if floori(_motion_phase / PI) != previous_step and phase == Phase.PURSUIT:
-		AudioManager.play_spatial_sfx(FOOTSTEPS[encounter.trap], global_position, -8.0, 0.68)
-		GameManager.request_camera_shake(0.08, 0.20)
+		var am_step: Node = get_node_or_null("/root/AudioManager")
+		if am_step != null:
+			am_step.call(&"play_spatial_sfx", FOOTSTEPS[encounter.trap], global_position, -8.0, 0.68)
+		if gm != null:
+			gm.call(&"request_camera_shake", 0.09, 0.20)
+		_broadcast_shockwave(global_position, 0.55)
 
 	var attack: float = 0.0
 	if phase == Phase.WINDUP:
@@ -152,7 +189,8 @@ func _physics_process(delta: float) -> void:
 	elif phase == Phase.SWING:
 		attack = sin(PI * clampf((_clock + 0.035) / (SWING_TIME + 0.035), 0.0, 1.0))
 	var pinned: float = 0.92 if phase == Phase.PINNED else 0.0
-	_visual.update_pose(delta, _motion_phase, distance_moved / maxf(delta, 0.001), attack, pinned, phase == Phase.RETREAT)
+	_visual.update_pose(delta, _motion_phase, distance_moved / maxf(delta, 0.001), attack,
+		pinned, phase == Phase.RETREAT, target.global_position)
 	if encounter.trap == Trap.COUNTERWEIGHT:
 		if phase == Phase.PINNED:
 			_visual.position.y = 83.0 * smoothstep(0.12, 0.64, _clock)
@@ -164,6 +202,21 @@ func _physics_process(delta: float) -> void:
 		_check_arm_contact()
 
 
+func _on_visual_foot_impact(world_pos: Vector2, _foot_side: int) -> void:
+	if phase != Phase.PURSUIT:
+		return
+	_broadcast_shockwave(world_pos, 0.42)
+
+
+func _broadcast_shockwave(at_pos: Vector2, strength: float) -> void:
+	step_shockwave.emit(at_pos, strength)
+	if get_tree() == null:
+		return
+	for reactor: Node in get_tree().get_nodes_in_group(&"world_reactors"):
+		if is_instance_valid(reactor) and reactor.has_method(&"react_to_shockwave"):
+			reactor.call(&"react_to_shockwave", at_pos, strength)
+
+
 func _start_next() -> void:
 	if _next >= _encounters.size():
 		return
@@ -172,6 +225,7 @@ func _start_next() -> void:
 		return
 	if _visual == null:
 		_visual = GiantPursuerVisual.new()
+		_visual.foot_impact.connect(_on_visual_foot_impact)
 		add_child(_visual)
 	_visual.reset_pose()
 	_visual.modulate.a = 0.0
@@ -180,9 +234,14 @@ func _start_next() -> void:
 	_motion_phase = 0.0
 	_velocity = 0.0
 	_enter(Phase.WARNING)
-	AudioManager.play_spatial_sfx(FOOTSTEPS[encounter.trap], global_position, -2.0, 0.57)
-	AudioManager.play_spatial_sfx(&"colossus_roar", global_position, -5.0, 0.62)
-	GameManager.request_camera_shake(0.17, 0.36)
+	var am_start: Node = get_node_or_null("/root/AudioManager")
+	if am_start != null:
+		am_start.call(&"play_spatial_sfx", FOOTSTEPS[encounter.trap], global_position, -2.0, 0.57)
+		am_start.call(&"play_spatial_sfx", &"colossus_roar", global_position, -5.0, 0.62)
+	var gm_start: Node = get_node_or_null("/root/GameManager")
+	if gm_start != null:
+		gm_start.call(&"request_camera_shake", 0.18, 0.38)
+	_broadcast_shockwave(global_position, 0.72)
 	encounter_started.emit(encounter.trap)
 
 
@@ -192,10 +251,12 @@ func _enter(next_phase: Phase) -> void:
 	visible = phase != Phase.DORMANT
 	modulate.a = 1.0
 	queue_redraw()
-	if phase == Phase.WINDUP:
-		AudioManager.play_spatial_sfx(&"colossus_roar", global_position, -3.5, 0.82)
-	elif phase == Phase.SWING:
-		AudioManager.play_spatial_sfx(&"giant_sweep", global_position, -4.0)
+	var am_enter: Node = get_node_or_null("/root/AudioManager")
+	if am_enter != null:
+		if phase == Phase.WINDUP:
+			am_enter.call(&"play_spatial_sfx", &"colossus_roar", global_position, -3.5, 0.82)
+		elif phase == Phase.SWING:
+			am_enter.call(&"play_spatial_sfx", &"giant_sweep", global_position, -4.0)
 
 
 func _can_wind_up() -> bool:
@@ -208,12 +269,12 @@ func _can_wind_up() -> bool:
 func _check_arm_contact() -> void:
 	var arm: Vector2 = _visual.forearm_start()
 	var fist: Vector2 = _visual.forearm_end()
-	# Sample along Niran's actual standing or tucked silhouette, from ankles to chest.
 	var torso_height: float = 30.0 if target.is_crouching() else 56.0
 	for height: float in [8.0, torso_height * 0.55, torso_height - 5.0]:
 		var point: Vector2 = target.global_position + Vector2.UP * height
 		var nearest: Vector2 = Geometry2D.get_closest_point_to_segment(point, arm, fist)
 		if nearest.distance_squared_to(point) <= 19.0 * 19.0 and _clear_to_player(arm, point):
+			_swing_struck = true
 			target.die(&"giant", Vector2(175.0, -75.0))
 			return
 

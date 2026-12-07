@@ -179,7 +179,13 @@ func _build_pursuits() -> void:
 		Vector2(3441, 438), Vector2(3532, 475), Vector2(3617, 531), Vector2(3624, 552),
 	]), func() -> bool: return true, basin_sluice.spring_at_contact)
 	_pursuer.trap_triggered.connect(_on_trap_triggered)
+	_pursuer.step_shockwave.connect(_on_pursuer_shockwave)
 	add_child(_pursuer)
+
+
+func _on_pursuer_shockwave(at_pos: Vector2, strength: float) -> void:
+	if water_pool != null and at_pos.x >= 3180.0 and at_pos.x <= 3980.0:
+		water_pool.splash_at(at_pos.x, -clampf(strength * 34.0, 12.0, 42.0))
 
 
 func _on_trap_triggered(trap: GiantPursuer.Trap) -> void:
@@ -627,11 +633,14 @@ func _build_mechanics() -> void:
 		_add_lantern_prop(mech_root, Vector2(940.0, 400.0))
 		var approach: Checkpoint = _add_checkpoint(mech_root, "Checkpoint_Forest", "cp_forest", Vector2(467.0, 366.0), false)
 		approach.z_index = 4
+		var ruins_cp: Checkpoint = _add_checkpoint(mech_root, "Checkpoint_Ruins", "cp_ruins", Vector2(1155.0, 400.0), false)
+		ruins_cp.z_index = 4
 		_tunnel_snare = TunnelSnare.new()
 		_tunnel_snare.name = "TunnelSnare"
 		_tunnel_snare.position = Vector2(850.0, 400.0)
 		_tunnel_snare.z_index = 4
 		mech_root.add_child(_tunnel_snare)
+		_add_diegetic_hints(mech_root)
 
 	# Zone 2 Cave acoustic zone + dripping ambience
 	var cave_rev: ReverbZone = ReverbZone.new()
@@ -793,6 +802,36 @@ func _build_mechanics() -> void:
 	cz_col.shape = cz_rect
 	cam_zone.add_child(cz_col)
 	mech_root.add_child(cam_zone)
+	_build_reactive_world(mech_root)
+
+
+func _build_reactive_world(parent_node: Node2D) -> void:
+	var forest_arch: DestructibleBarrier = DestructibleBarrier.new()
+	forest_arch.name = "ForestRottenArch"
+	forest_arch.position = Vector2(680.0, 400.0)
+	forest_arch.crawl_clearance = 62.0
+	forest_arch.barrier_height = 118.0
+	parent_node.add_child(forest_arch)
+
+	var ruins_gate: DestructibleBarrier = DestructibleBarrier.new()
+	ruins_gate.name = "RuinsTimberGate"
+	ruins_gate.position = Vector2(1745.0, 400.0)
+	ruins_gate.crawl_clearance = 62.0
+	ruins_gate.barrier_height = 114.0
+	parent_node.add_child(ruins_gate)
+
+	var specs: Array[Dictionary] = [
+		{"name": "TunnelDustVent", "kind": 1, "pos": Vector2(910.0, 326.0), "len": 0.0},
+		{"name": "RuinsHangingLantern", "kind": 0, "pos": Vector2(1690.0, 210.0), "len": 56.0},
+		{"name": "BasinHangingLantern", "kind": 0, "pos": Vector2(3420.0, 225.0), "len": 52.0},
+	]
+	for spec: Dictionary in specs:
+		var prop: ReactiveEnvProp = ReactiveEnvProp.new()
+		prop.name = String(spec["name"])
+		prop.prop_kind = int(spec["kind"])
+		prop.position = spec["pos"] as Vector2
+		prop.chain_length = float(spec["len"])
+		parent_node.add_child(prop)
 
 
 func _add_checkpoint(parent: Node2D, marker_name: String, id: String, point: Vector2, casts_light: bool = true) -> Checkpoint:
@@ -1113,3 +1152,22 @@ func _build_distant_beacon(parent_node: Node2D, base_pos: Vector2) -> void:
 	poi.radius = 520.0
 	poi.priority = 2.5
 	parent_node.add_child(poi)
+
+
+func _add_diegetic_hints(parent_node: Node2D) -> void:
+	var hints: Array[Dictionary] = [
+		{"pos": Vector2(218.0, 330.0), "key": "C / Ctrl", "en": "Crouch", "ar": "انحناء", "t_en": "Hold Crouch", "t_ar": "اضغط الانحناء"},
+		{"pos": Vector2(1785.0, 315.0), "key": "Shift / E", "en": "Grab Crate", "ar": "اسحب الصندوق", "t_en": "Hold Grab", "t_ar": "اضغط السحب"},
+		{"pos": Vector2(2364.0, 345.0), "key": "W / Up", "en": "Climb", "ar": "تسلّق", "t_en": "Stick Up", "t_ar": "ارفع العصا"},
+		{"pos": Vector2(2870.0, 175.0), "key": "E / Jump", "en": "Swing", "ar": "تأرجح", "t_en": "Grab & Jump", "t_ar": "امسك واقفز"},
+		{"pos": Vector2(3615.0, 375.0), "key": "C / Down", "en": "Dive & Valve", "ar": "غوص وصمام", "t_en": "Hold Dive -> Grab", "t_ar": "غوص ثم اسحب"},
+	]
+	for spec: Dictionary in hints:
+		var hint: DiegeticHint = DiegeticHint.new()
+		hint.position = spec["pos"] as Vector2
+		hint.key_hint = String(spec["key"])
+		hint.label_en = String(spec["en"])
+		hint.label_ar = String(spec["ar"])
+		hint.touch_hint_en = String(spec["t_en"])
+		hint.touch_hint_ar = String(spec["t_ar"])
+		parent_node.add_child(hint)

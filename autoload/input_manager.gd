@@ -29,8 +29,9 @@ func _ready() -> void:
 	process_physics_priority = 100
 	_ensure_input_actions()
 	_spawn_virtual_controls()
-	touch_enabled = DisplayServer.is_touchscreen_available()
-	_apply_touch_visibility()
+	_apply_saved_touch_preference()
+	if SaveManager != null and not SaveManager.settings_changed.is_connected(_on_settings_changed):
+		SaveManager.settings_changed.connect(_on_settings_changed)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -218,6 +219,25 @@ func _spawn_virtual_controls() -> void:
 	touch_controls = packed.instantiate() as CanvasLayer
 	if touch_controls != null:
 		add_child(touch_controls)
+
+
+func _apply_saved_touch_preference() -> void:
+	var pref: int = -1
+	if SaveManager != null:
+		pref = int(SaveManager.get_setting("touch_controls", -1))
+	if pref == 0:
+		touch_enabled = false
+	elif pref == 1:
+		touch_enabled = true
+	else:
+		touch_enabled = DisplayServer.is_touchscreen_available()
+	_apply_touch_visibility()
+
+
+func _on_settings_changed(key: String, _value: Variant) -> void:
+	if key == "touch_controls":
+		_apply_saved_touch_preference()
+		touch_visibility_changed.emit(touch_enabled)
 
 
 func _apply_touch_visibility() -> void:

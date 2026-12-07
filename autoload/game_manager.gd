@@ -30,6 +30,10 @@ signal collectible_found(level_id: int, collectible_id: String)
 
 const JOURNEY_ID: int = 1
 const ROOM_SCENE: String = "res://scenes/test/movement_test_room.tscn"
+const CHAPTER_SCENES: Array[String] = [
+	"res://scenes/test/movement_test_room.tscn",
+	"res://scenes/levels/chapter_02.tscn",
+]
 const TITLE_SCENE: String = "res://scenes/ui/title.tscn"
 const STARTUP_REPORT_PATH: String = "user://journey-startup.txt"
 const INTERRUPTED_REPORT_PATH: String = "user://journey-interrupted.txt"
@@ -55,6 +59,7 @@ var screen_transition: ScreenTransition
 
 var journey_active: bool = false
 var resume_journey: bool = false
+var active_chapter_id: int = JOURNEY_ID
 var startup_report: String = ""
 var journey_error: String = ""
 var recovery_active: bool = false
@@ -291,10 +296,12 @@ func begin_startup_check(room: Node) -> void:
 		if not is_instance_valid(room) or not room.is_inside_tree():
 			return
 		record_startup_step("Recovery frame rendered after audio started")
-	if _restart_journey and not SaveManager.reset_progress():
-		journey_error = "Could not replace the save. Try again after freeing storage."
-		open_title()
-		return
+	if _restart_journey:
+		var cleared: bool = SaveManager.reset_progress() if active_chapter_id == JOURNEY_ID else SaveManager.clear_level_progress(active_chapter_id)
+		if not cleared:
+			journey_error = "Could not replace the save. Try again after freeing storage."
+			open_title()
+			return
 	_restart_journey = false
 	record_startup_step("Enabling gameplay and touch controls")
 	InputManager.set_input_blocked(false)
@@ -333,10 +340,24 @@ func set_quality_preset(preset: QualityPreset) -> void:
 		quality_changed.emit(quality_preset)
 
 
+func get_chapter_count() -> int:
+	return CHAPTER_SCENES.size()
+
+
+func get_chapter_scene(chapter_id: int) -> String:
+	var index: int = clampi(chapter_id - 1, 0, CHAPTER_SCENES.size() - 1)
+	return CHAPTER_SCENES[index]
+
+
 func open_journey(continue_saved: bool, replace_saved: bool = false) -> void:
+	open_chapter(JOURNEY_ID, continue_saved, replace_saved)
+
+
+func open_chapter(chapter_id: int, continue_saved: bool, replace_saved: bool = false) -> void:
 	if state == GameState.TRANSITION:
 		return
 	set_state(GameState.TRANSITION)
+	active_chapter_id = clampi(chapter_id, 1, CHAPTER_SCENES.size())
 	journey_active = true
 	resume_journey = continue_saved
 	_restart_journey = replace_saved and not continue_saved
@@ -357,7 +378,8 @@ func _enter_journey() -> void:
 		record_startup_step("Configuring startup profile")
 	_apply_recovery(recovery)
 	record_startup_step("Opening journey scene")
-	var error: Error = _switch_scene(ROOM_SCENE, true)
+	var target_scene: String = get_chapter_scene(active_chapter_id)
+	var error: Error = _switch_scene(target_scene, true)
 	if error != OK:
 		_clear_startup_marker()
 		journey_active = false

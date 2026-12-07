@@ -1,0 +1,275 @@
+[gd_scene load_steps=18 format=3]
+
+[ext_resource type="Script" path="res://scripts/levels/chapter_02.gd" id="1_ch2"]
+[ext_resource type="PackedScene" path="res://scenes/environment/parallax_backdrop.tscn" id="2_bg"]
+[ext_resource type="PackedScene" path="res://scenes/environment/post_process_layer.tscn" id="3_pp"]
+[ext_resource type="PackedScene" path="res://scenes/player/boy.tscn" id="4_boy"]
+[ext_resource type="PackedScene" path="res://scenes/camera/cinematic_camera.tscn" id="5_cam"]
+[ext_resource type="PackedScene" path="res://scenes/mechanics/checkpoint.tscn" id="6_cp"]
+[ext_resource type="PackedScene" path="res://scenes/mechanics/pushable_box.tscn" id="7_box"]
+[ext_resource type="PackedScene" path="res://scenes/mechanics/ladder.tscn" id="8_lad"]
+[ext_resource type="PackedScene" path="res://scenes/mechanics/rope.tscn" id="9_rope"]
+[ext_resource type="PackedScene" path="res://scenes/mechanics/spike_hazard.tscn" id="10_spk"]
+[ext_resource type="PackedScene" path="res://scenes/mechanics/electric_hazard.tscn" id="11_arc"]
+[ext_resource type="PackedScene" path="res://scenes/mechanics/toggle_switch.tscn" id="12_sw"]
+[ext_resource type="Script" path="res://scripts/mechanics/wayfinding_ember.gd" id="13_emb"]
+[ext_resource type="Script" path="res://scripts/audio/reverb_zone.gd" id="14_rev"]
+[ext_resource type="Script" path="res://scripts/camera/camera_zone.gd" id="15_cz"]
+[ext_resource type="Script" path="res://scripts/ui/control_hint.gd" id="16_hint"]
+[ext_resource type="PackedScene" path="res://scenes/creatures/arc_stalker.tscn" id="17_stlk"]
+[ext_resource type="Script" path="res://scripts/mechanics/destructible_barrier.gd" id="18_bar"]
+[ext_resource type="Script" path="res://scripts/mechanics/reactive_env_prop.gd" id="19_prop"]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_beacon"]
+size = Vector2(80, 180)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_hall_rev"]
+size = Vector2(1000, 360)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_cave_rev"]
+size = Vector2(820, 340)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_cam_zone"]
+size = Vector2(360, 340)
+
+[sub_resource type="OccluderPolygon2D" id="OccluderPolygon2D_catwalk"]
+polygon = PackedVector2Array(1040, 265, 1360, 265, 1360, 290, 1040, 290)
+
+[node name="Chapter02" type="Node2D"]
+script = ExtResource("1_ch2")
+
+[node name="AtmosphericBackdrop" parent="." instance=ExtResource("2_bg")]
+
+[node name="PostProcessLayer" parent="." instance=ExtResource("3_pp")]
+
+[node name="WorldAmbientTint" type="CanvasModulate" parent="."]
+color = Color(0.70, 0.78, 0.84, 1)
+
+[node name="WorldGeometry" type="Node2D" parent="."]
+z_index = 3
+
+[node name="LeftWall" type="StaticBody2D" parent="WorldGeometry"]
+collision_layer = 1
+collision_mask = 0
+
+[node name="CollisionPolygon2D" type="CollisionPolygon2D" parent="WorldGeometry/LeftWall"]
+polygon = PackedVector2Array(-80, 0, -20, 0, -20, 760, -80, 760)
+
+[node name="Polygon2D" type="Polygon2D" parent="WorldGeometry/LeftWall"]
+color = Color(0.03, 0.035, 0.04, 1)
+polygon = PackedVector2Array(-80, 0, -20, 0, -20, 760, -80, 760)
+
+[node name="Section1_SnowApproach" type="StaticBody2D" parent="WorldGeometry"]
+collision_layer = 1
+collision_mask = 0
+
+[node name="CollisionPolygon2D" type="CollisionPolygon2D" parent="WorldGeometry/Section1_SnowApproach"]
+polygon = PackedVector2Array(-20, 400, 820, 400, 820, 760, -20, 760)
+
+[node name="Polygon2D" type="Polygon2D" parent="WorldGeometry/Section1_SnowApproach"]
+color = Color(0.045, 0.052, 0.06, 1)
+polygon = PackedVector2Array(-20, 400, 820, 400, 820, 760, -20, 760)
+
+[node name="SnowCrust" type="Polygon2D" parent="WorldGeometry/Section1_SnowApproach"]
+color = Color(0.16, 0.19, 0.22, 0.9)
+polygon = PackedVector2Array(-20, 400, 820, 400, 820, 406, -20, 406)
+
+[node name="Section2_IronDeck" type="StaticBody2D" parent="WorldGeometry"]
+collision_layer = 1
+collision_mask = 0
+
+[node name="CollisionPolygon2D" type="CollisionPolygon2D" parent="WorldGeometry/Section2_IronDeck"]
+polygon = PackedVector2Array(820, 400, 1860, 400, 1860, 760, 820, 760)
+
+[node name="Polygon2D" type="Polygon2D" parent="WorldGeometry/Section2_IronDeck"]
+color = Color(0.03, 0.034, 0.04, 1)
+polygon = PackedVector2Array(820, 400, 1860, 400, 1860, 760, 820, 760)
+
+[node name="ElevatedCatwalk" type="StaticBody2D" parent="WorldGeometry"]
+collision_layer = 1
+collision_mask = 0
+
+[node name="CollisionPolygon2D" type="CollisionPolygon2D" parent="WorldGeometry/ElevatedCatwalk"]
+polygon = PackedVector2Array(1040, 265, 1360, 265, 1360, 290, 1040, 290)
+
+[node name="Polygon2D" type="Polygon2D" parent="WorldGeometry/ElevatedCatwalk"]
+color = Color(0.035, 0.04, 0.048, 1)
+polygon = PackedVector2Array(1040, 265, 1360, 265, 1360, 290, 1040, 290)
+
+[node name="CatwalkOccluder" type="LightOccluder2D" parent="WorldGeometry/ElevatedCatwalk"]
+occluder = SubResource("OccluderPolygon2D_catwalk")
+
+[node name="Section3_ArcCorridor" type="StaticBody2D" parent="WorldGeometry"]
+collision_layer = 1
+collision_mask = 0
+
+[node name="CollisionPolygon2D" type="CollisionPolygon2D" parent="WorldGeometry/Section3_ArcCorridor"]
+polygon = PackedVector2Array(1860, 400, 3200, 400, 3200, 760, 1860, 760)
+
+[node name="Polygon2D" type="Polygon2D" parent="WorldGeometry/Section3_ArcCorridor"]
+color = Color(0.028, 0.03, 0.036, 1)
+polygon = PackedVector2Array(1860, 400, 3200, 400, 3200, 760, 1860, 760)
+
+[node name="RightWall" type="StaticBody2D" parent="WorldGeometry"]
+collision_layer = 1
+collision_mask = 0
+
+[node name="CollisionPolygon2D" type="CollisionPolygon2D" parent="WorldGeometry/RightWall"]
+polygon = PackedVector2Array(3200, 0, 3280, 0, 3280, 760, 3200, 760)
+
+[node name="Polygon2D" type="Polygon2D" parent="WorldGeometry/RightWall"]
+color = Color(0.03, 0.035, 0.04, 1)
+polygon = PackedVector2Array(3200, 0, 3280, 0, 3280, 760, 3200, 760)
+
+[node name="Mechanics" type="Node2D" parent="."]
+z_index = 4
+
+[node name="Checkpoint_Start" parent="Mechanics" instance=ExtResource("6_cp")]
+position = Vector2(110, 400)
+checkpoint_id = "cp2_start"
+
+[node name="Checkpoint_Catwalk" parent="Mechanics" instance=ExtResource("6_cp")]
+position = Vector2(960, 400)
+checkpoint_id = "cp2_catwalk"
+
+[node name="Checkpoint_Core" parent="Mechanics" instance=ExtResource("6_cp")]
+position = Vector2(1940, 400)
+checkpoint_id = "cp2_core"
+
+[node name="Checkpoint_Sanctuary" parent="Mechanics" instance=ExtResource("6_cp")]
+position = Vector2(2680, 400)
+checkpoint_id = "cp2_sanctuary"
+
+[node name="PushableCrate" parent="Mechanics" instance=ExtResource("7_box")]
+position = Vector2(610, 368)
+box_size = Vector2(56, 56)
+surface_type = 2
+
+[node name="IronLadder" parent="Mechanics" instance=ExtResource("8_lad")]
+position = Vector2(1065, 400)
+ladder_height = 135.0
+surface_type = 2
+
+[node name="ArcBarrier_01" parent="Mechanics" instance=ExtResource("11_arc")]
+position = Vector2(1420, 400)
+hazard_length = 110.0
+vertical = true
+
+[node name="ToggleSwitch_01" parent="Mechanics" instance=ExtResource("12_sw")]
+position = Vector2(1240, 265)
+target_paths = Array[NodePath]([NodePath("../ArcBarrier_01")])
+
+[node name="RustedBulkhead" type="Node2D" parent="Mechanics"]
+position = Vector2(1580, 400)
+script = ExtResource("18_bar")
+barrier_height = 112.0
+crawl_clearance = 62.0
+
+[node name="ArcStalker" parent="Mechanics" instance=ExtResource("17_stlk")]
+position = Vector2(1680, 400)
+patrol_min_x = 1480.0
+patrol_max_x = 1910.0
+trigger_zone = Rect2(1470, 200, 470, 230)
+
+[node name="ToggleSwitch_Overload" parent="Mechanics" instance=ExtResource("12_sw")]
+position = Vector2(1760, 400)
+target_paths = Array[NodePath]([NodePath("../ArcStalker")])
+
+[node name="Hint_Overload" type="Node2D" parent="Mechanics"]
+position = Vector2(1760, 355)
+script = ExtResource("16_hint")
+key_hint = "E / Shift"
+label_en = "Shock Stalker"
+label_ar = "صعق الصياد"
+touch_hint_en = "Tap Grab"
+touch_hint_ar = "اضغط السحب"
+
+[node name="SanctuaryLamp_1" type="Node2D" parent="Mechanics"]
+position = Vector2(1570, 235)
+script = ExtResource("19_prop")
+chain_length = 52.0
+accent_color = Color(0.545, 0.914, 1, 1)
+
+[node name="CorridorDustVent" type="Node2D" parent="Mechanics"]
+position = Vector2(1780, 260)
+script = ExtResource("19_prop")
+prop_kind = 1
+
+[node name="ArcPulse_01" parent="Mechanics" instance=ExtResource("11_arc")]
+position = Vector2(2150, 400)
+hazard_length = 96.0
+pulse_period = 2.6
+duty_cycle = 0.48
+
+[node name="SanctuaryRope" parent="Mechanics" instance=ExtResource("9_rope")]
+position = Vector2(2410, 175)
+segment_count = 7
+segment_length = 24.0
+
+[node name="SanctuarySpikes" parent="Mechanics" instance=ExtResource("10_spk")]
+position = Vector2(2410, 400)
+hazard_width = 120.0
+
+[node name="Ember_Snow" type="Area2D" parent="Mechanics"]
+position = Vector2(610, 290)
+script = ExtResource("13_emb")
+ember_id = "ch2_snow"
+
+[node name="Ember_Catwalk" type="Area2D" parent="Mechanics"]
+position = Vector2(1310, 225)
+script = ExtResource("13_emb")
+ember_id = "ch2_catwalk"
+
+[node name="Ember_Core" type="Area2D" parent="Mechanics"]
+position = Vector2(2410, 260)
+script = ExtResource("13_emb")
+ember_id = "ch2_core"
+
+[node name="BeaconArrival" type="Area2D" parent="Mechanics"]
+position = Vector2(2960, 400)
+collision_layer = 0
+collision_mask = 4
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Mechanics/BeaconArrival"]
+position = Vector2(0, -90)
+shape = SubResource("RectangleShape2D_beacon")
+
+[node name="Hint_Switch" type="Node2D" parent="Mechanics"]
+position = Vector2(1240, 220)
+script = ExtResource("16_hint")
+key_hint = "E / Shift"
+label_en = "Cut Power"
+label_ar = "اقطع الكهرباء"
+touch_hint_en = "Tap Grab"
+touch_hint_ar = "اضغط السحب"
+
+[node name="HallReverb" type="Area2D" parent="Mechanics"]
+position = Vector2(1340, 320)
+script = ExtResource("14_rev")
+reverb_preset = 2
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Mechanics/HallReverb"]
+shape = SubResource("RectangleShape2D_hall_rev")
+
+[node name="CaveReverb" type="Area2D" parent="Mechanics"]
+position = Vector2(2300, 320)
+script = ExtResource("14_rev")
+reverb_preset = 1
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Mechanics/CaveReverb"]
+shape = SubResource("RectangleShape2D_cave_rev")
+
+[node name="BeaconCameraZone" type="Area2D" parent="Mechanics"]
+position = Vector2(2880, 320)
+script = ExtResource("15_cz")
+zone_id = &"sanctuary_beacon"
+target_zoom = Vector2(0.9, 0.9)
+offset_override = Vector2(60, -30)
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Mechanics/BeaconCameraZone"]
+shape = SubResource("RectangleShape2D_cam_zone")
+
+[node name="Boy" parent="." instance=ExtResource("4_boy")]
+position = Vector2(110, 400)
+
+[node name="CinematicCamera" parent="." instance=ExtResource("5_cam")]

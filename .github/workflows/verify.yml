@@ -1,0 +1,41 @@
+name: Verify Limbo Project
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    env:
+      GODOT_VERSION: 4.7.2-stable
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download Godot headless binary
+        run: |
+          curl -fsSL -o godot.zip "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_linux.x86_64.zip"
+          unzip -q godot.zip
+          chmod +x "Godot_v${GODOT_VERSION}_linux.x86_64"
+          sudo mv "Godot_v${GODOT_VERSION}_linux.x86_64" /usr/local/bin/godot
+          rm -f godot.zip
+
+      - name: Import project resources
+        run: |
+          godot --headless --path . --editor --import --quit
+
+      - name: Run all verification suites
+        run: |
+          godot --headless --path . --script tests/verify_phase1.gd
+          godot --headless --path . --script tests/verify_phase2.gd
+          godot --headless --path . --script tests/verify_journey.gd
+          godot --headless --path . --script tests/verify_puzzles.gd
+          godot --headless --path . --script tests/verify_continuous_route.gd
+          godot --headless --path . --script tests/verify_chapter2.gd
+          godot --headless --path . --script tests/verify_chase_overhaul.gd
+          godot --headless --path . --script tests/verify_mobile_startup.gd -- --mobile-profile
+          godot --headless --path . --script tests/verify_screen_layout.gd -- --mobile-profile
+          godot --headless --path . --script tests/verify_continuous_route.gd -- --touch --mobile-profile

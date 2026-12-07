@@ -14,6 +14,8 @@ const DEFAULT_DATA: Dictionary = {
 		"vibration": true,
 		"camera_shake": true,
 		"enhanced_mobile_effects": false,
+		"language": "en",
+		"touch_controls": -1,
 		"volumes": {
 			"master": 0.9,
 			"ambience": 0.85,
@@ -33,6 +35,7 @@ const DEFAULT_DATA: Dictionary = {
 		"current_level": 1,
 		"checkpoints": {},
 		"collectibles": {},
+		"resolved_traps": {},
 		"completed_levels": [],
 	},
 }
@@ -180,6 +183,46 @@ func mark_level_completed(level_id: int, unlock_next: bool = true) -> void:
 	if unlock_next and int(progress.get("unlocked_level", 1)) < next_level:
 		progress["unlocked_level"] = next_level
 	save_data()
+
+
+func mark_trap_resolved(level_id: int, trap_id: String) -> void:
+	if level_id <= 0 or trap_id.is_empty():
+		return
+	var progress: Dictionary = data.get("progress", {}) as Dictionary
+	var traps: Dictionary = progress.get("resolved_traps", {}) as Dictionary
+	var key: String = str(level_id)
+	var list: Array = []
+	if traps.has(key) and typeof(traps[key]) == TYPE_ARRAY:
+		list = (traps[key] as Array).duplicate()
+	if not list.has(trap_id):
+		list.append(trap_id)
+	traps[key] = list
+	progress["resolved_traps"] = traps
+	save_data()
+
+
+func is_trap_resolved(level_id: int, trap_id: String) -> bool:
+	if level_id <= 0:
+		return false
+	var progress: Dictionary = data.get("progress", {}) as Dictionary
+	var traps: Dictionary = progress.get("resolved_traps", {}) as Dictionary
+	var items: Variant = traps.get(str(level_id), [])
+	return items is Array and (items as Array).has(trap_id)
+
+
+func clear_level_progress(level_id: int) -> bool:
+	var progress: Dictionary = data.get("progress", {}) as Dictionary
+	var key: String = str(level_id)
+	var checkpoints: Dictionary = progress.get("checkpoints", {}) as Dictionary
+	checkpoints.erase(key)
+	var collectibles: Dictionary = progress.get("collectibles", {}) as Dictionary
+	collectibles.erase(key)
+	var traps: Dictionary = progress.get("resolved_traps", {}) as Dictionary
+	traps.erase(key)
+	var completed: Array = (progress.get("completed_levels", []) as Array).duplicate()
+	completed.erase(level_id)
+	progress["completed_levels"] = completed
+	return save_data()
 
 
 func reset_progress() -> bool:
