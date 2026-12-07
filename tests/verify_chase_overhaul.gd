@@ -97,21 +97,47 @@ func _verify() -> void:
 	var stalker: Node2D = room2.get_node_or_null("Mechanics/ArcStalker") as Node2D
 	var overload: Node2D = room2.get_node_or_null("Mechanics/ToggleSwitch_Overload") as Node2D
 	var bulkhead: Node2D = room2.get_node_or_null("Mechanics/RustedBulkhead") as Node2D
-	_assert(boy2 != null and stalker != null and overload != null and bulkhead != null,
-		"Chapter 2 ArcStalker, overload switch, and RustedBulkhead exist")
+	var alcove: Node2D = room2.get_node_or_null("Mechanics/StealthAlcove_Foundry") as Node2D
+	var crumple: Node2D = room2.get_node_or_null("Mechanics/CrumblingPlatform_1") as Node2D
+	var blast_door: Node2D = room2.get_node_or_null("Mechanics/BlastDoor_Conduit") as Node2D
+	_assert(boy2 != null and stalker != null and overload != null and bulkhead != null and alcove != null and crumple != null and blast_door != null,
+		"Chapter 2 ArcStalker, overload switch, RustedBulkhead, StealthAlcove, CrumblingPlatform, and BlastDoor exist")
 	if boy2 != null and stalker != null and overload != null:
+		boy2.call(&"respawn_at", Vector2(1525.0, 400.0))
+		input.call(&"set_simulated_input", Vector2.ZERO, {"crouch": true}, true)
+		await _physics_frames(4)
+		_assert(bool(boy2.call(&"is_hidden_in_cover")), "Crouching inside StealthAlcove conceals Boy")
+		input.call(&"clear_simulated_input")
+
 		boy2.call(&"respawn_at", Vector2(1510.0, 400.0))
 		await _physics_frames(10)
 		var focus2: Dictionary = stalker.call(&"get_chase_focus") as Dictionary
-		_assert(int(stalker.get(&"state")) == 1 and bool(focus2.get("active", false)),
+		_assert(bool(stalker.call(&"is_stalking")) and bool(focus2.get("active", false)),
 			"ArcStalker detects player on Iron Deck and begins STALK")
 		boy2.call(&"respawn_at", Vector2(1760.0, 400.0))
 		await _physics_frames(3)
 		input.call(&"set_simulated_input", Vector2.ZERO, {"grab": true}, true)
 		await _physics_frames(3)
 		input.call(&"clear_simulated_input")
-		_assert(bool(overload.get(&"is_on")) and int(stalker.get(&"state")) == 4,
+		_assert(bool(overload.get(&"is_on")) and bool(stalker.call(&"is_stunned")),
 			"Flipping ToggleSwitch_Overload shocks and stuns ArcStalker")
+
+	if boy2 != null and crumple != null and blast_door != null:
+		boy2.call(&"respawn_at", Vector2(3340.0, 396.0))
+		for _k: int in range(55):
+			await physics_frame
+			if bool(crumple.get(&"collapsed")):
+				break
+		_assert(bool(crumple.get(&"collapsed")), "Stepping on CrumblingPlatform triggers collapse")
+
+		boy2.call(&"respawn_at", Vector2(3900.0, 400.0))
+		await _physics_frames(2)
+		blast_door.call(&"trigger_close")
+		for _k: int in range(95):
+			await physics_frame
+			if bool(blast_door.get(&"closed")):
+				break
+		_assert(bool(blast_door.get(&"closed")), "BlastDoor lowers and seals shut cleanly")
 
 	await _finish()
 

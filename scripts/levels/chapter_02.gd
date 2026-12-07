@@ -1,10 +1,11 @@
 extends Node2D
 
-## Chapter 2: Iron Sanctuary — snow approach, iron catwalk, switchable electric arcs, and sanctuary beacon.
+## Chapter 2: Iron Sanctuary — 5-act escape across snowfields, foundry stealth, crumbling conduit, flooded vault, and sanctuary ascent.
 
 const CHAPTER_ID: int = 2
-const TOTAL_EMBERS: int = 3
+const TOTAL_EMBERS: int = 5
 const SPAWN: Vector2 = Vector2(110.0, 400.0)
+const BEACON_POS: Vector2 = Vector2(7040.0, 400.0)
 
 @onready var backdrop: AtmosphericBackdrop = $AtmosphericBackdrop
 @onready var post_process: PostProcessLayer = get_node_or_null("PostProcessLayer") as PostProcessLayer
@@ -13,13 +14,15 @@ const SPAWN: Vector2 = Vector2(110.0, 400.0)
 @onready var mechanics: Node2D = $Mechanics
 @onready var boy: Boy = $Boy
 @onready var camera: CinematicCamera = $CinematicCamera
-@onready var arc_stalker: ArcStalker = get_node_or_null("Mechanics/ArcStalker") as ArcStalker
+@onready var vault_water: WaterVolume = get_node_or_null("Mechanics/VaultWater") as WaterVolume
 
 var _safe_graphics: bool = false
 var _menu: JourneyMenu = null
 var _beacon_finished: bool = false
 var _beacon_glow: Node2D = null
 var _beacon_runes: Array[Polygon2D] = []
+var _stalkers: Array[ArcStalker] = []
+var _underwater: float = 0.0
 var _time: float = 0.0
 
 
@@ -29,9 +32,15 @@ func _ready() -> void:
 	GameManager.active_chapter_id = CHAPTER_ID
 
 	if backdrop != null:
-		backdrop.level_width = 3400.0
+		backdrop.level_width = 7400.0
 		backdrop.safe_graphics = _safe_graphics
 		backdrop.recovery = GameManager.recovery_active
+
+	var decor: SilhouetteDecor = SilhouetteDecor.new()
+	decor.name = "SilhouetteDecor"
+	decor.theme_kind = 0
+	decor.level_length = 7400.0
+	add_child(decor)
 
 	if _safe_graphics:
 		if post_process != null:
@@ -47,15 +56,17 @@ func _ready() -> void:
 	if boy != null:
 		boy.rig_lighting = not _safe_graphics
 
+	if vault_water != null:
+		vault_water.safe_graphics = _safe_graphics
+
 	if camera != null and boy != null:
-		camera.set_level_limits(-60, -160, 3260, 760)
+		camera.set_level_limits(-60, -220, 7340, 820)
 		camera.set_target(boy)
 
 	_tag_surfaces()
 	_configure_checkpoints_and_embers()
-	_build_sanctuary_beacon(mechanics, Vector2(2960.0, 400.0))
-	if arc_stalker != null:
-		arc_stalker.target = boy
+	_wire_stalkers_and_vault()
+	_build_sanctuary_beacon(mechanics, BEACON_POS)
 
 	var beacon_area: Area2D = mechanics.get_node_or_null("BeaconArrival") as Area2D
 	if beacon_area != null:
@@ -82,14 +93,26 @@ func _process(delta: float) -> void:
 		var bx: float = boy.global_position.x
 		if backdrop != null:
 			backdrop.journey_x = bx
+		var wet: float = 1.0 if boy.state == Boy.State.SWIM_DIVE else 0.0
+		_underwater = lerpf(_underwater, wet, 1.0 - exp(-4.5 * delta))
+		AudioManager.set_underwater_mix(_underwater)
+		if post_process != null:
+			post_process.set_underwater(_underwater)
+		if backdrop != null:
+			backdrop.underwater = _underwater
+
 		var arc_tension: float = clampf(1.0 - absf(bx - 1420.0) / 200.0, 0.0, 1.0) * 0.42
 		var pulse_tension: float = clampf(1.0 - absf(bx - 2150.0) / 180.0, 0.0, 1.0) * 0.48
-		var stalker_tension: float = arc_stalker.threat() if arc_stalker != null else 0.0
+		var stalker_tension: float = 0.0
+		for st: ArcStalker in _stalkers:
+			if is_instance_valid(st):
+				stalker_tension = maxf(stalker_tension, st.threat())
 		AudioManager.set_tension(maxf(maxf(arc_tension, pulse_tension), stalker_tension))
-		AudioManager.set_emotional_swell(1.0 if _beacon_finished else clampf((bx - 2700.0) / 260.0, 0.0, 1.0))
+		AudioManager.set_emotional_swell(1.0 if _beacon_finished else clampf((bx - 6780.0) / 260.0, 0.0, 1.0))
 		if ambient_tint != null:
-			var warm: float = smoothstep(2660.0, 2960.0, bx)
-			ambient_tint.color = Color("#b3c9d6").lerp(Color("#e8c8a0"), warm)
+			var warm: float = smoothstep(6700.0, 7040.0, bx)
+			var deep_vault: float = smoothstep(4380.0, 4720.0, bx) * (1.0 - smoothstep(5240.0, 5480.0, bx))
+			ambient_tint.color = Color("#b3c9d6").lerp(Color("#88aec7"), deep_vault).lerp(Color("#e8c8a0"), warm)
 
 
 func _tag_surfaces() -> void:
@@ -99,6 +122,10 @@ func _tag_surfaces() -> void:
 		"Section2_IronDeck": SurfaceTag.SurfaceType.METAL,
 		"ElevatedCatwalk": SurfaceTag.SurfaceType.METAL,
 		"Section3_ArcCorridor": SurfaceTag.SurfaceType.STONE,
+		"Section4_ConduitRun": SurfaceTag.SurfaceType.METAL,
+		"Section4_VaultBasin": SurfaceTag.SurfaceType.STONE,
+		"Section5_IronAscent": SurfaceTag.SurfaceType.METAL,
+		"Section5_SnowSummit": SurfaceTag.SurfaceType.SNOW,
 		"RightWall": SurfaceTag.SurfaceType.STONE,
 	}
 	for node_name: String in surface_map.keys():
@@ -108,7 +135,7 @@ func _tag_surfaces() -> void:
 
 
 func _configure_checkpoints_and_embers() -> void:
-	var no_light_cps: Array[String] = ["Checkpoint_Catwalk", "Checkpoint_Sanctuary"]
+	var no_light_cps: Array[String] = ["Checkpoint_Catwalk", "Checkpoint_Conduit", "Checkpoint_Vault", "Checkpoint_Sanctuary"]
 	for cp_name: String in no_light_cps:
 		var cp: Checkpoint = mechanics.get_node_or_null(cp_name) as Checkpoint
 		if cp != null:
@@ -122,6 +149,30 @@ func _configure_checkpoints_and_embers() -> void:
 				ember.queue_free()
 			else:
 				ember.recovered.connect(_on_ember_recovered)
+
+
+func _wire_stalkers_and_vault() -> void:
+	_stalkers.clear()
+	for child: Node in mechanics.get_children():
+		if child is ArcStalker:
+			var st: ArcStalker = child as ArcStalker
+			st.target = boy
+			_stalkers.append(st)
+
+	# Submerged air vent pocket inside flooded vault
+	var air_pocket: Area2D = Area2D.new()
+	air_pocket.name = "VaultAirPocket"
+	air_pocket.position = Vector2(4920.0, 560.0)
+	air_pocket.collision_layer = 0
+	air_pocket.collision_mask = 4
+	air_pocket.add_to_group(&"air_pockets")
+	var ap_col: CollisionShape2D = CollisionShape2D.new()
+	var ap_circ: CircleShape2D = CircleShape2D.new()
+	ap_circ.radius = 30.0
+	ap_col.shape = ap_circ
+	air_pocket.add_child(ap_col)
+	air_pocket.add_child(ProceduralArt.build_additive_glow_sprite(46.0, Color("#a5e4f5", 0.45), 64, 2.0))
+	mechanics.add_child(air_pocket)
 
 
 func _restore_progress() -> void:
@@ -155,7 +206,7 @@ func _on_beacon_reached(body: Node2D) -> void:
 	AudioManager.play_sfx(&"checkpoint", 0.02, -3.0, 1.35)
 	for rune: Polygon2D in _beacon_runes:
 		rune.color = Color("#ffdfb0")
-	SaveManager.mark_level_completed(CHAPTER_ID, false)
+	SaveManager.mark_level_completed(CHAPTER_ID, true)
 	var found: int = SaveManager.get_collectibles(CHAPTER_ID).size()
 	if _menu != null:
 		_menu.show_completion(found, TOTAL_EMBERS)

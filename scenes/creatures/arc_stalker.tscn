@@ -1,6 +1,15 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene load_steps=3 format=3]
 
 [ext_resource type="Script" path="res://scripts/creatures/arc_stalker.gd" id="1_as"]
 
-[node name="ArcStalker" type="Node2D"]
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_as"]
+size = Vector2(54, 42)
+
+[node name="ArcStalker" type="CharacterBody2D"]
+collision_layer = 256
+collision_mask = 1
 script = ExtResource("1_as")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+position = Vector2(0, -21)
+shape = SubResource("RectangleShape2D_as")

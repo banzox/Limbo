@@ -35,6 +35,7 @@ var _clock: float = 0.0
 var _motion_phase: float = 0.0
 var _velocity: float = 0.0
 var _swing_struck: bool = false
+var _airborne: bool = false
 var _visual: GiantPursuerVisual
 
 
@@ -70,6 +71,7 @@ func reset_state() -> void:
 	_motion_phase = 0.0
 	_velocity = 0.0
 	_swing_struck = false
+	_airborne = false
 	if _visual != null:
 		_visual.reset_pose()
 	_enter(Phase.DORMANT)
@@ -161,7 +163,18 @@ func _physics_process(delta: float) -> void:
 	var next_distance: float = clampf(_distance + _velocity * delta, 0.0, route_length)
 	var distance_moved: float = absf(next_distance - _distance)
 	_distance = next_distance
-	global_position = encounter.route.sample_baked(_distance)
+	var sampled_pos: Vector2 = encounter.route.sample_baked(_distance)
+	var was_airborne: bool = _airborne
+	_airborne = false
+	if encounter.trap == Trap.TUNNEL and sampled_pos.x > 668.0 and sampled_pos.x < 774.0 and phase == Phase.PURSUIT:
+		var t_leap: float = clampf((sampled_pos.x - 668.0) / 106.0, 0.0, 1.0)
+		sampled_pos.y = lerpf(398.0, 397.0, t_leap) - sin(t_leap * PI) * 58.0
+		_airborne = t_leap > 0.08 and t_leap < 0.92
+	if was_airborne and not _airborne and phase == Phase.PURSUIT:
+		_broadcast_shockwave(sampled_pos, 0.85)
+		if gm != null:
+			gm.call(&"request_camera_shake", 0.16, 0.22)
+	global_position = sampled_pos
 
 	if phase in [Phase.PURSUIT, Phase.WINDUP, Phase.SWING] and _distance >= route_length:
 		if bool(encounter.spring_trap.call()):
@@ -190,7 +203,7 @@ func _physics_process(delta: float) -> void:
 		attack = sin(PI * clampf((_clock + 0.035) / (SWING_TIME + 0.035), 0.0, 1.0))
 	var pinned: float = 0.92 if phase == Phase.PINNED else 0.0
 	_visual.update_pose(delta, _motion_phase, distance_moved / maxf(delta, 0.001), attack,
-		pinned, phase == Phase.RETREAT, target.global_position)
+		pinned, phase == Phase.RETREAT, target.global_position, _airborne)
 	if encounter.trap == Trap.COUNTERWEIGHT:
 		if phase == Phase.PINNED:
 			_visual.position.y = 83.0 * smoothstep(0.12, 0.64, _clock)

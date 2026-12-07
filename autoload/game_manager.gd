@@ -33,6 +33,7 @@ const ROOM_SCENE: String = "res://scenes/test/movement_test_room.tscn"
 const CHAPTER_SCENES: Array[String] = [
 	"res://scenes/test/movement_test_room.tscn",
 	"res://scenes/levels/chapter_02.tscn",
+	"res://scenes/levels/chapter_03.tscn",
 ]
 const TITLE_SCENE: String = "res://scenes/ui/title.tscn"
 const STARTUP_REPORT_PATH: String = "user://journey-startup.txt"

@@ -35,6 +35,7 @@ jobs:
           godot --headless --path . --script tests/verify_puzzles.gd
           godot --headless --path . --script tests/verify_continuous_route.gd
           godot --headless --path . --script tests/verify_chapter2.gd
+          godot --headless --path . --script tests/verify_chapter3.gd
           godot --headless --path . --script tests/verify_chase_overhaul.gd
           godot --headless --path . --script tests/verify_mobile_startup.gd -- --mobile-profile
           godot --headless --path . --script tests/verify_screen_layout.gd -- --mobile-profile

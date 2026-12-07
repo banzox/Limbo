@@ -91,8 +91,16 @@ func _verify() -> void:
 	var embers: Array = save.call(&"get_collectibles", 2) as Array
 	_assert(embers.has("ch2_snow"), "Ember_Snow is collected and saved for Chapter 2")
 
-	boy.respawn_at(Vector2(2960.0, 400.0))
-	await _physics_frames(5)
+	var crumple: Node = room.get_node_or_null("Mechanics/CrumblingPlatform_1")
+	var blast_door: Node = room.get_node_or_null("Mechanics/BlastDoor_Conduit")
+	var alcove: Node = room.get_node_or_null("Mechanics/StealthAlcove_Foundry")
+	_assert(crumple != null and blast_door != null and alcove != null,
+		"Chapter 2 expanded acts include CrumblingPlatform, BlastDoor, and StealthAlcove")
+
+	var beacon: Node2D = room.get_node_or_null("Mechanics/BeaconArrival") as Node2D
+	if beacon != null:
+		boy.respawn_at(beacon.global_position)
+		await _physics_frames(5)
 	_assert(bool(save.call(&"is_level_completed", 2)), "Reaching SanctuaryBeacon completes Chapter 2")
 	var menu: Node = room.get_node_or_null("JourneyMenu")
 	_assert(menu != null and int(menu.get(&"page")) == 5, "JourneyMenu opens completion screen")

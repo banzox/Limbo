@@ -393,11 +393,15 @@ func _process_grounded_or_air(delta: float, input_vec: Vector2, jump_just_releas
 	# Jump with coyote time, including short taps buffered before landing.
 	var cleared_to_jump: bool = _jump_buffer_timer > 0.0 and _coyote_timer > 0.0 and not must_crouch
 	if cleared_to_jump:
+		if _slide_timer > 0.0:
+			velocity.x = _slide_dir * maxf(absf(velocity.x), 295.0)
 		_slide_timer = 0.0
 		_jump_buffer_timer = 0.0
 		_coyote_timer = 0.0
 		_set_crouch_collider(false)
 		velocity.y = JUMP_VELOCITY * 0.65 if _buffered_jump_released else JUMP_VELOCITY
+		if rig != null:
+			rig.trigger_jump_stretch()
 		var am: Node = get_node_or_null("/root/AudioManager")
 		if am != null:
 			am.call(&"play_sfx", &"jump", 0.08, -6.0)
@@ -469,6 +473,8 @@ func _on_landed(impact_vy: float) -> void:
 		var gm: Node = get_node_or_null("/root/GameManager")
 		if strength > 0.65 and gm != null:
 			gm.call(&"request_camera_shake", 0.24 * strength, 0.18)
+		if strength > 0.35:
+			_emit_noise(global_position, clampf(strength * 1.15, 0.4, 1.2))
 		_spawn_puff(global_position, Vector2(-30.0, -14.0), 6.0)
 		_spawn_puff(global_position, Vector2(30.0, -14.0), 6.0)
 
@@ -1012,6 +1018,28 @@ func _is_in_air_pocket() -> bool:
 	return false
 
 
+func is_hidden_in_cover() -> bool:
+	if not _is_crouching_shape or get_tree() == null:
+		return false
+	if _detector_area != null:
+		for area: Area2D in _detector_area.get_overlapping_areas():
+			if area.is_in_group(&"stealth_alcoves"):
+				return true
+	var center: Vector2 = global_position + Vector2(0.0, -18.0)
+	for node: Node in get_tree().get_nodes_in_group(&"stealth_alcoves"):
+		if is_instance_valid(node) and node.has_method(&"contains_point") and bool(node.call(&"contains_point", center)):
+			return true
+	return false
+
+
+func _emit_noise(world_pos: Vector2, loudness: float) -> void:
+	if get_tree() == null or loudness <= 0.05:
+		return
+	for node: Node in get_tree().get_nodes_in_group(&"sound_listeners"):
+		if is_instance_valid(node) and node.has_method(&"on_sound_heard"):
+			node.call(&"on_sound_heard", world_pos, loudness)
+
+
 func _on_foot_planted(side: int) -> void:
 	if state == State.DEAD or state == State.LADDER_CLIMB:
 		return
@@ -1026,6 +1054,10 @@ func _on_foot_planted(side: int) -> void:
 		_active_water.splash_at(foot_point.x, 34.0)
 	if absf(velocity.x) > 150.0 or surf == SurfaceTag.SurfaceType.WATER:
 		_spawn_puff(foot_point + Vector2(0.0, 2.0), Vector2(-facing_dir * 22.0, -14.0), 4.2)
+	var loudness: float = 0.15
+	if not _is_crouching_shape and state == State.RUN:
+		loudness = 1.0 if surf == SurfaceTag.SurfaceType.METAL else (0.15 if surf == SurfaceTag.SurfaceType.SNOW else 0.65)
+	_emit_noise(foot_point, loudness)
 
 
 func _setup_puff_pool() -> void:

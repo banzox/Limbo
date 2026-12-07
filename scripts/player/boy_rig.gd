@@ -76,6 +76,7 @@ var _blink_timer: float = 3.2
 var _blink_remaining: float = 0.0
 
 var _land_squash: float = 0.0
+var _jump_stretch: float = 0.0
 var _pelvis_ik_drop: float = 0.0
 var _current_lean: float = 0.0
 var _current_crouch: float = 0.0
@@ -101,6 +102,10 @@ func trigger_land_squash(strength: float) -> void:
 	_land_squash = maxf(_land_squash, clampf(strength, 0.1, 1.0))
 
 
+func trigger_jump_stretch() -> void:
+	_jump_stretch = 1.0
+
+
 func reset_rig(spawn_world_pos: Vector2) -> void:
 	_walk_phase = 0.0
 	_stride_blend = 0.0
@@ -108,6 +113,7 @@ func reset_rig(spawn_world_pos: Vector2) -> void:
 	_last_stance_x.fill(0.0)
 	_swim_phase = 0.0
 	_land_squash = 0.0
+	_jump_stretch = 0.0
 	_pelvis_ik_drop = 0.0
 	_current_lean = 0.0
 	_current_crouch = 0.0
@@ -157,6 +163,7 @@ func update_pose(delta: float, params: Dictionary) -> void:
 	_pending_footfalls = 0
 	_breath_phase += delta * 2.2
 	_land_squash = move_toward(_land_squash, 0.0, delta * 3.8)
+	_jump_stretch = move_toward(_jump_stretch, 0.0, delta * 5.2)
 	_hand_ik_blend = move_toward(_hand_ik_blend, 1.0 if _hand_ik_enabled else 0.0, delta * 12.0)
 
 	var sliding: bool = bool(params.get("sliding", false))
@@ -169,7 +176,7 @@ func update_pose(delta: float, params: Dictionary) -> void:
 	# Determine pelvis crouch offset, lean, and cycle speeds from state & physics velocity.
 	var horiz_speed: float = absf(vel.x)
 	var target_lean: float = clampf(vel.x * facing_dir * (0.0013 + chase_threat * 0.0005), -0.25, 0.36)
-	var pelvis_y: float = -27.6 + _current_crouch * (15.5 if sliding else 14.0) + _land_squash * 6.8 + sin(_breath_phase * (1.0 + chase_threat * 0.9)) * 0.52
+	var pelvis_y: float = -27.6 + _current_crouch * (15.5 if sliding else 14.0) + _land_squash * 6.8 - _jump_stretch * 3.2 + sin(_breath_phase * (1.0 + chase_threat * 0.9)) * 0.52
 
 	# State enum mirror (matches Boy.State):
 	# 0:IDLE, 1:WALK, 2:RUN, 3:JUMP, 4:FALL, 5:LAND, 6:CROUCH, 7:CRAWL,

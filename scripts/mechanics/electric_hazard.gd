@@ -21,6 +21,7 @@ var _collision: CollisionShape2D = null
 
 func _ready() -> void:
 	add_to_group(&"resettable")
+	add_to_group(&"electric_hazards")
 	_initial_active = active
 	_rng.seed = hash(name) + 193
 	collision_layer = 128

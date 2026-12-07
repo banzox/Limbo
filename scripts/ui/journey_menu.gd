@@ -33,6 +33,8 @@ const TEXTS: Dictionary = {
 		"ch_title": "Chapters",
 		"ch1": "Chapter 1: Whispering Forest",
 		"ch2": "Chapter 2: Iron Sanctuary",
+		"ch3": "Chapter 3: The Abyssal Hive",
+		"next_chapter": "Next Chapter",
 		"graphics": "Graphics",
 		"low": "Low",
 		"medium": "Medium",
@@ -82,6 +84,8 @@ const TEXTS: Dictionary = {
 		"ch_title": "اختيار الفصل",
 		"ch1": "الفصل ١: الغابة الهامسة",
 		"ch2": "الفصل ٢: المعبد الحديدي",
+		"ch3": "الفصل ٣: العش السحيق",
+		"next_chapter": "الفصل التالي",
 		"graphics": "جودة الرسوم",
 		"low": "منخفضة",
 		"medium": "متوسطة",
@@ -388,8 +392,10 @@ func _build_dialog(next_page: Page) -> void:
 			content.add_child(_make_label(_tr("ch_title"), 40, INK, heading_font))
 			var c1_done: String = "  ✓" if SaveManager.is_level_completed(1) else ""
 			var c2_done: String = "  ✓" if SaveManager.is_level_completed(2) else ""
+			var c3_done: String = "  ✓" if SaveManager.is_level_completed(3) else ""
 			_add_action(content, _tr("ch1") + c1_done, _open_chapter.bind(1), "Chapter1")
 			_add_action(content, _tr("ch2") + c2_done, _open_chapter.bind(2), "Chapter2")
+			_add_action(content, _tr("ch3") + c3_done, _open_chapter.bind(3), "Chapter3")
 			_add_action(content, _tr("back"), _show_page.bind(Page.HOME), "Back")
 		Page.PAUSE:
 			content.add_child(_make_label(_tr("paused"), 42, INK, heading_font))
@@ -416,6 +422,8 @@ func _build_dialog(next_page: Page) -> void:
 		Page.COMPLETE:
 			content.add_child(_make_label(_tr("beacon_restored"), 42, INK, heading_font))
 			content.add_child(_make_label(_tr("embers_fmt") % [_ember_count, _ember_total], 22, GOLD))
+			if GameManager.active_chapter_id < GameManager.get_chapter_count():
+				_add_action(content, _tr("next_chapter"), _open_chapter.bind(GameManager.active_chapter_id + 1), "NextChapter")
 			_add_action(content, _tr("return_title"), GameManager.open_title, "ReturntoTitle")
 
 

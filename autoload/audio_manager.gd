@@ -368,6 +368,8 @@ func _build_sfx_streams() -> void:
 	_streams[&"near_miss"] = _gen_whoosh(0.24, 520.0, 140.0, 0.36)
 	_streams[&"stalker_step"] = _gen_metallic_tap(0.11, 410.0, 880.0, 0.44)
 	_streams[&"stalker_hiss"] = _gen_noise_burst(0.32, 620.0, 0.20, 0.78, 0.48)
+	_streams[&"door_slam"] = _gen_death_impact(0.45, 0.70)
+	_streams[&"pounce_leap"] = _gen_whoosh(0.22, 260.0, 560.0, 0.42)
 
 
 func _build_ambience_streams() -> void:
