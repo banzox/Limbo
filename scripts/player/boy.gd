@@ -5,6 +5,7 @@ extends CharacterBody2D
 
 signal state_changed(old_state: State, new_state: State)
 signal oxygen_changed(ratio: float)
+signal possession_changed(host: Node2D)
 
 enum State {
 	IDLE,
@@ -24,7 +25,13 @@ enum State {
 	SWIM_SURFACE,
 	SWIM_DIVE,
 	DEAD,
+	SHADOW_DASH,
+	POSSESSING,
 }
+
+const POSSESS_RANGE: float = 380.0
+const DASH_DURATION: float = 0.24
+const DASH_COOLDOWN: float = 0.40
 
 var rig_lighting: bool = true
 
@@ -103,6 +110,17 @@ var _push_effort: float = 1.0
 # Water
 var _active_water: WaterVolume = null
 
+# Shadow Possession
+var possessed_host: Node2D = null
+var _dash_timer: float = 0.0
+var _dash_cooldown: float = 0.0
+var _dash_start: Vector2 = Vector2.ZERO
+var _dash_target: Node2D = null
+var _dash_trail: Array[Vector2] = []
+var _eject_invuln: float = 0.0
+var _pulse_ring_timer: float = 0.0
+var _nearby_host: Node2D = null
+
 # Pooled dust/splash puffs
 var _puff_pool: ObjectPool = null
 
@@ -155,6 +173,25 @@ func _physics_process(delta: float) -> void:
 	var jump_just_released: bool = bool(im.call(&"is_jump_just_released")) if im != null else false
 	var grab_pressed: bool = bool(im.call(&"is_grab_pressed")) if im != null else false
 	var crouch_pressed: bool = bool(im.call(&"is_crouch_pressed")) if im != null else false
+	var possess_just_pressed: bool = bool(im.call(&"is_possess_just_pressed")) if im != null else false
+
+	if state == State.SHADOW_DASH:
+		_process_shadow_dash(delta)
+		return
+	if state == State.POSSESSING:
+		if possess_just_pressed:
+			var chain_next: Node2D = _find_best_possess_target()
+			if chain_next != null:
+				eject_from_host(false, chain_next)
+			else:
+				eject_from_host(false)
+			return
+		_process_possessing(delta)
+		return
+
+	_nearby_host = _find_best_possess_target()
+	if possess_just_pressed and _try_start_shadow_dash():
+		return
 
 	if jump_just_pressed:
 		_jump_buffer_timer = JUMP_BUFFER_TIME
@@ -184,6 +221,8 @@ func _physics_process(delta: float) -> void:
 
 	_was_crouching_input = crouch_pressed
 	_update_rig(delta)
+	if _nearby_host != null or _pulse_ring_timer > 0.0 or not _dash_trail.is_empty():
+		queue_redraw()
 
 
 func is_sliding() -> bool:
@@ -209,8 +248,16 @@ func is_crouching() -> bool:
 	return _is_crouching_shape
 
 
+func is_invulnerable() -> bool:
+	return state == State.SHADOW_DASH or state == State.POSSESSING or _eject_invuln > 0.0
+
+
+func is_possessing() -> bool:
+	return state == State.POSSESSING and is_instance_valid(possessed_host)
+
+
 func die(cause: StringName = &"spike", impulse: Vector2 = Vector2.ZERO) -> void:
-	if state == State.DEAD:
+	if state == State.DEAD or state == State.SHADOW_DASH or state == State.POSSESSING or _eject_invuln > 0.0:
 		return
 	_release_push_box()
 	_grabbed_rope = null
@@ -253,6 +300,18 @@ func _spawn_ragdoll(poses: Dictionary, death_vel: Vector2, dir: float, cause: St
 
 
 func respawn_at(pos: Vector2) -> void:
+	if is_instance_valid(possessed_host):
+		if possessed_host.has_method(&"on_ejected"):
+			possessed_host.call(&"on_ejected", false)
+		possessed_host = null
+	_dash_target = null
+	_dash_timer = 0.0
+	_dash_cooldown = 0.0
+	_dash_trail.clear()
+	_eject_invuln = 0.0
+	_pulse_ring_timer = 0.0
+	_nearby_host = null
+
 	if is_instance_valid(active_ragdoll):
 		active_ragdoll.queue_free()
 		active_ragdoll = null
@@ -260,6 +319,12 @@ func respawn_at(pos: Vector2) -> void:
 	_grabbed_rope = null
 	_active_ladder = null
 	_active_water = null
+
+	var gm_cam: Node = get_node_or_null("/root/GameManager")
+	if gm_cam != null:
+		var cam: Variant = gm_cam.get(&"active_camera")
+		if cam is Node2D and (cam as Node).has_method(&"set_follow_target_smooth"):
+			(cam as Node).call(&"set_follow_target_smooth", self)
 
 	global_position = pos
 	velocity = Vector2.ZERO
@@ -288,6 +353,7 @@ func respawn_at(pos: Vector2) -> void:
 		rig.visible = true
 		rig.reset_rig(pos)
 	_set_state(State.IDLE)
+	queue_redraw()
 
 
 func _tick_timers(delta: float) -> void:
@@ -301,6 +367,9 @@ func _tick_timers(delta: float) -> void:
 	_slide_timer = maxf(0.0, _slide_timer - delta)
 	_slide_cooldown = maxf(0.0, _slide_cooldown - delta)
 	_turn_puff_cooldown = maxf(0.0, _turn_puff_cooldown - delta)
+	_dash_cooldown = maxf(0.0, _dash_cooldown - delta)
+	_eject_invuln = maxf(0.0, _eject_invuln - delta)
+	_pulse_ring_timer = maxf(0.0, _pulse_ring_timer - delta)
 
 
 func _process_grounded_or_air(delta: float, input_vec: Vector2, jump_just_released: bool, grab_pressed: bool, crouch_pressed: bool) -> void:
@@ -1080,3 +1149,171 @@ func _spawn_puff(world_pos: Vector2, vel: Vector2, radius: float) -> void:
 	var node: Node = _puff_pool.acquire()
 	if node != null and node.has_method(&"trigger"):
 		node.call(&"trigger", world_pos, vel, radius, _puff_pool)
+
+
+func _find_best_possess_target() -> Node2D:
+	if get_tree() == null:
+		return null
+	var best: Node2D = null
+	var best_score: float = INF
+	var origin: Vector2 = possessed_host.global_position if is_instance_valid(possessed_host) else global_position
+	for node: Node in get_tree().get_nodes_in_group(&"possessable_hosts"):
+		if not is_instance_valid(node) or node == possessed_host or not (node is Node2D):
+			continue
+		if node.has_method(&"can_be_possessed") and not bool(node.call(&"can_be_possessed")):
+			continue
+		var host_2d: Node2D = node as Node2D
+		var anchor: Vector2 = host_2d.call(&"get_possess_anchor") as Vector2 if host_2d.has_method(&"get_possess_anchor") else host_2d.global_position
+		var dist: float = origin.distance_to(anchor)
+		if dist > POSSESS_RANGE:
+			continue
+		var align_penalty: float = 0.0 if signf(anchor.x - origin.x) == signf(facing_dir) else 45.0
+		if dist + align_penalty < best_score:
+			best_score = dist + align_penalty
+			best = host_2d
+	return best
+
+
+func _try_start_shadow_dash() -> bool:
+	if _dash_cooldown > 0.0:
+		return false
+	var host: Node2D = _find_best_possess_target()
+	if host == null:
+		_pulse_ring_timer = 0.35
+		queue_redraw()
+		return false
+	_release_push_box()
+	_grabbed_rope = null
+	_active_ladder = null
+	_dash_target = host
+	_dash_start = global_position + Vector2(0.0, -24.0)
+	_dash_timer = 0.0
+	_dash_trail.clear()
+	_dash_trail.append(_dash_start)
+	_stand_col.set_deferred(&"disabled", true)
+	_crouch_col.set_deferred(&"disabled", true)
+	if rig != null:
+		rig.visible = false
+	var am: Node = get_node_or_null("/root/AudioManager")
+	if am != null:
+		am.call(&"play_sfx", &"possess_enter", 0.05, -2.0, 1.0)
+	var gm: Node = get_node_or_null("/root/GameManager")
+	if gm != null:
+		gm.call(&"request_camera_shake", 0.16, 0.20)
+		var cam: Variant = gm.get(&"active_camera")
+		if cam is Node and (cam as Node).has_method(&"set_follow_target_smooth"):
+			(cam as Node).call(&"set_follow_target_smooth", host)
+	_set_state(State.SHADOW_DASH)
+	queue_redraw()
+	return true
+
+
+func _process_shadow_dash(delta: float) -> void:
+	if not is_instance_valid(_dash_target):
+		_dash_trail.clear()
+		if rig != null:
+			rig.visible = true
+		_set_crouch_collider(false)
+		_set_state(State.FALL)
+		return
+	_dash_timer += delta
+	var t: float = clampf(_dash_timer / DASH_DURATION, 0.0, 1.0)
+	var ease_t: float = t * t * (3.0 - 2.0 * t)
+	var anchor: Vector2 = _dash_target.call(&"get_possess_anchor") as Vector2 if _dash_target.has_method(&"get_possess_anchor") else _dash_target.global_position
+	var arc_y: float = -sin(t * PI) * 28.0
+	var next_pos: Vector2 = _dash_start.lerp(anchor, ease_t) + Vector2(0.0, arc_y)
+	global_position = next_pos
+	_dash_trail.append(next_pos)
+	if _dash_trail.size() > 12:
+		_dash_trail.remove_at(0)
+	queue_redraw()
+	if _dash_timer >= DASH_DURATION:
+		_enter_possession(_dash_target)
+
+
+func _enter_possession(host: Node2D) -> void:
+	_dash_target = null
+	_dash_trail.clear()
+	possessed_host = host
+	_stand_col.set_deferred(&"disabled", true)
+	_crouch_col.set_deferred(&"disabled", true)
+	if rig != null:
+		rig.visible = false
+	_set_state(State.POSSESSING)
+	if host.has_method(&"on_possessed"):
+		host.call(&"on_possessed", self)
+	var gm: Node = get_node_or_null("/root/GameManager")
+	if gm != null:
+		var cam: Variant = gm.get(&"active_camera")
+		if cam is Node and (cam as Node).has_method(&"set_follow_target_smooth"):
+			(cam as Node).call(&"set_follow_target_smooth", host)
+	possession_changed.emit(host)
+	queue_redraw()
+
+
+func _process_possessing(_delta: float) -> void:
+	if not is_instance_valid(possessed_host):
+		eject_from_host(false)
+		return
+	global_position = possessed_host.global_position
+	_fall_peak_y = global_position.y
+
+
+func eject_from_host(forced_berserk: bool = false, chain_next: Node2D = null) -> void:
+	var old_host: Node2D = possessed_host
+	possessed_host = null
+	var origin: Vector2 = old_host.global_position if is_instance_valid(old_host) else global_position
+	if is_instance_valid(old_host) and old_host.has_method(&"on_ejected"):
+		old_host.call(&"on_ejected", forced_berserk)
+	var am: Node = get_node_or_null("/root/AudioManager")
+	if am != null:
+		am.call(&"play_sfx", &"possess_eject", 0.05, -2.0, 1.0)
+	var gm: Node = get_node_or_null("/root/GameManager")
+	if gm != null:
+		gm.call(&"request_camera_shake", 0.24 if forced_berserk else 0.14, 0.25)
+
+	possession_changed.emit(null)
+	_eject_invuln = 0.55
+	_dash_cooldown = 0.0 if chain_next != null else 0.30
+
+	if chain_next != null and is_instance_valid(chain_next):
+		global_position = origin + Vector2(0.0, -20.0)
+		if _try_start_shadow_dash():
+			return
+
+	var eject_dir: float = -facing_dir
+	global_position = origin + Vector2(eject_dir * 46.0, -10.0)
+	_fall_peak_y = global_position.y
+	velocity = Vector2(eject_dir * 135.0, -210.0)
+	_set_crouch_collider(false)
+	if rig != null:
+		rig.visible = true
+		rig.reset_rig(global_position)
+	_set_state(State.FALL)
+	if gm != null:
+		var cam: Variant = gm.get(&"active_camera")
+		if cam is Node and (cam as Node).has_method(&"set_follow_target_smooth"):
+			(cam as Node).call(&"set_follow_target_smooth", self)
+	queue_redraw()
+
+
+func _draw() -> void:
+	if _pulse_ring_timer > 0.0:
+		var t: float = 1.0 - (_pulse_ring_timer / 0.35)
+		var r: float = lerpf(18.0, 165.0, t)
+		draw_arc(Vector2(0.0, -26.0), r, 0.0, TAU, 36, Color(0.45, 0.90, 1.0, (1.0 - t) * 0.55), 2.0, true)
+
+	if state == State.SHADOW_DASH and _dash_trail.size() >= 2:
+		var pts: PackedVector2Array = PackedVector2Array()
+		for p: Vector2 in _dash_trail:
+			pts.append(to_local(p))
+		draw_polyline(pts, Color(0.42, 0.90, 1.0, 0.72), 6.5, true)
+		draw_circle(Vector2.ZERO, 9.5, Color(0.75, 0.97, 1.0, 0.90), true, -1.0, true)
+		return
+
+	if _nearby_host != null and is_instance_valid(_nearby_host) and state != State.POSSESSING and state != State.DEAD:
+		var anchor: Vector2 = _nearby_host.call(&"get_possess_anchor") as Vector2 if _nearby_host.has_method(&"get_possess_anchor") else _nearby_host.global_position
+		var local_anchor: Vector2 = to_local(anchor)
+		var pulse: float = 0.55 + 0.30 * sin(Time.get_ticks_msec() * 0.008)
+		draw_arc(local_anchor, 24.0, 0.0, TAU, 28, Color(0.45, 0.92, 1.0, pulse), 1.8, true)
+		draw_line(Vector2(0.0, -26.0), local_anchor, Color(0.45, 0.92, 1.0, pulse * 0.25), 1.2, true)

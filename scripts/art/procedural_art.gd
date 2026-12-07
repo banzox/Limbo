@@ -339,3 +339,50 @@ static func _make_blob_poly(center: Vector2, rx: float, ry: float, col: Color, s
 	poly.color = col
 	poly.polygon = pts
 	return poly
+
+
+static func apply_textured_terrain(world_geo: Node2D, concrete_tex: Texture2D, steel_tex: Texture2D, edge_color: Color = Color(0.55, 0.66, 0.74, 0.65)) -> void:
+	if world_geo == null:
+		return
+	for body: Node in world_geo.get_children():
+		if not (body is StaticBody2D):
+			continue
+		var bname: String = body.name.to_lower()
+		var is_steel: bool = "steel" in bname or "iron" in bname or "metal" in bname or "catwalk" in bname or "conduit" in bname or "arch" in bname or "hive" in bname or "gantry" in bname
+		var tex: Texture2D = steel_tex if (is_steel and steel_tex != null) else concrete_tex
+		for child: Node in body.get_children():
+			if not (child is Polygon2D):
+				continue
+			var poly: Polygon2D = child as Polygon2D
+			if "crust" in poly.name.to_lower() or "rim" in poly.name.to_lower():
+				continue
+			var pts: PackedVector2Array = poly.polygon
+			if pts.size() < 3:
+				continue
+			if tex != null:
+				poly.texture = tex
+				poly.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
+				poly.color = Color(0.92, 0.94, 0.96, 1.0)
+			var top_y: float = INF
+			for pt: Vector2 in pts:
+				top_y = minf(top_y, pt.y)
+			var vcols: PackedColorArray = PackedColorArray()
+			for pt: Vector2 in pts:
+				var shade: float = lerpf(0.96, 0.36, smoothstep(20.0, 320.0, pt.y - top_y))
+				vcols.append(Color(shade, shade, shade, 1.0))
+			poly.vertex_colors = vcols
+			if body.get_node_or_null("SurfaceRim") == null and not ("wall" in bname and not ("left" in bname or "right" in bname)):
+				var rim: Line2D = Line2D.new()
+				rim.name = "SurfaceRim"
+				rim.width = 2.0
+				rim.default_color = edge_color
+				var rim_pts: PackedVector2Array = PackedVector2Array()
+				for i: int in range(pts.size() - 1):
+					var a: Vector2 = pts[i]
+					var b: Vector2 = pts[i + 1]
+					if b.x - a.x > 16.0 and absf(a.y - top_y) <= 60.0 and absf(b.y - top_y) <= 60.0:
+						rim_pts.append(a)
+						rim_pts.append(b)
+				if rim_pts.size() >= 2:
+					rim.points = rim_pts
+					body.add_child(rim)

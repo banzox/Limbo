@@ -5,22 +5,27 @@ extends CharacterBody2D
 
 signal stunned_by_overload
 signal hunt_started
+signal emp_emitted
 
-enum State { DORMANT, PATROL, INVESTIGATE, STALK, WINDUP, POUNCE, STUNNED }
+enum State { DORMANT, PATROL, INVESTIGATE, STALK, WINDUP, POUNCE, STUNNED, POSSESSED, BERSERK }
 
 const GRAVITY: float = 1380.0
 const LEG_COUNT: int = 6
 
 @export var patrol_min_x: float = 1480.0
 @export var patrol_max_x: float = 2120.0
+@export var roam_min_x: float = -200.0
+@export var roam_max_x: float = 10000.0
 @export var trigger_zone: Rect2 = Rect2(1465.0, 200.0, 660.0, 230.0)
 @export var patrol_speed: float = 82.0
 @export var stalk_speed: float = 195.0
+@export var possessed_speed: float = 275.0
 @export var pounce_vx: float = 315.0
 @export var pounce_vy: float = -345.0
 @export var vision_range: float = 380.0
 @export var hearing_range: float = 420.0
 @export var stun_duration: float = 4.5
+@export var max_stability: float = 8.0
 @export var accent_color: Color = Color("#8be9ff")
 
 var target: Boy = null
@@ -40,6 +45,11 @@ var _body_bob: float = 0.0
 var _mandible_snap: float = 0.0
 var _beam_angle: float = PI
 var _was_on_floor: bool = true
+var _stability: float = 8.0
+var _berserk_timer: float = 0.0
+var _emp_cooldown: float = 0.0
+var _emp_wave: float = 0.0
+var _possessor: Node2D = null
 
 var _eye_glow: Sprite2D = null
 var _foot_rays: Array[RayCast2D] = []
@@ -64,6 +74,7 @@ func _ready() -> void:
 	floor_max_angle = deg_to_rad(52.0)
 	add_to_group(&"resettable")
 	add_to_group(&"pursuers")
+	add_to_group(&"possessable_hosts")
 	add_to_group(&"sound_listeners")
 	z_index = 4
 
@@ -118,9 +129,66 @@ func reset_state() -> void:
 	_mandible_snap = 0.0
 	_beam_angle = PI
 	_was_on_floor = true
+	_stability = max_stability
+	_berserk_timer = 0.0
+	_emp_cooldown = 0.0
+	_emp_wave = 0.0
+	_possessor = null
 	_planted = [false, false, false, false, false, false]
 	_sparks.clear()
 	_update_legs(0.016)
+	queue_redraw()
+
+
+func can_be_possessed() -> bool:
+	return state != State.POSSESSED and state != State.BERSERK
+
+
+func get_possess_anchor() -> Vector2:
+	return global_position + Vector2(0.0, -34.0)
+
+
+func on_possessed(boy_node: Node2D) -> void:
+	state = State.POSSESSED
+	_possessor = boy_node
+	_stability = max_stability
+	_stun_timer = 0.0
+	_emp_cooldown = 0.0
+	queue_redraw()
+
+
+func on_ejected(forced_berserk: bool) -> void:
+	_possessor = null
+	if forced_berserk:
+		state = State.BERSERK
+		_berserk_timer = 3.5
+		_clock = 0.0
+	else:
+		stun(1.2)
+	queue_redraw()
+
+
+func trigger_emp_pulse() -> void:
+	if _emp_cooldown > 0.0:
+		return
+	_emp_cooldown = 0.85
+	_emp_wave = 1.0
+	var am: Node = get_node_or_null("/root/AudioManager")
+	if am != null:
+		am.call(&"play_spatial_sfx", &"emp_pulse", global_position, -1.0, 1.0)
+	var gm: Node = get_node_or_null("/root/GameManager")
+	if gm != null:
+		gm.call(&"request_camera_shake", 0.24, 0.24)
+	if get_tree() != null:
+		for node: Node in get_tree().get_nodes_in_group(&"emp_receivers"):
+			if is_instance_valid(node) and node is Node2D:
+				if (node as Node2D).global_position.distance_to(global_position) <= 250.0 and node.has_method(&"trigger_emp"):
+					node.call(&"trigger_emp")
+		for node: Node in get_tree().get_nodes_in_group(&"pursuers"):
+			if is_instance_valid(node) and node != self and node is Node2D:
+				if (node as Node2D).global_position.distance_to(global_position) <= 220.0 and node.has_method(&"stun"):
+					node.call(&"stun", 4.5)
+	emp_emitted.emit()
 	queue_redraw()
 
 
@@ -169,7 +237,7 @@ func on_sound_heard(world_pos: Vector2, loudness: float) -> void:
 
 
 func stun(duration: float = stun_duration) -> void:
-	if state == State.STUNNED:
+	if state == State.STUNNED or state == State.POSSESSED:
 		return
 	state = State.STUNNED
 	_stun_timer = duration
@@ -204,9 +272,11 @@ func _physics_process(delta: float) -> void:
 
 	var am: Node = get_node_or_null("/root/AudioManager")
 	_clock += delta
+	_emp_cooldown = maxf(0.0, _emp_cooldown - delta)
+	_emp_wave = maxf(0.0, _emp_wave - delta * 2.2)
 
 	# External hazard / crushing crate checks
-	if state != State.STUNNED:
+	if state != State.STUNNED and state != State.POSSESSED:
 		_check_external_stuns()
 
 	var dx: float = target.global_position.x - global_position.x
@@ -309,6 +379,37 @@ func _physics_process(delta: float) -> void:
 				state = State.STALK if can_see else State.PATROL
 				_clock = 0.0
 
+		State.POSSESSED:
+			_stability -= delta
+			if _stability <= 0.0 and is_instance_valid(_possessor):
+				_possessor.call(&"eject_from_host", true)
+				return
+			var im: Node = get_node_or_null("/root/InputManager")
+			var move_v: Vector2 = im.call(&"get_move_vector") as Vector2 if im != null else Vector2.ZERO
+			if absf(move_v.x) > 0.1:
+				_facing = signf(move_v.x)
+				velocity.x = move_toward(velocity.x, _facing * possessed_speed, 1100.0 * delta)
+			else:
+				velocity.x = move_toward(velocity.x, 0.0, 1200.0 * delta)
+			if im != null and bool(im.call(&"is_jump_just_pressed")) and is_on_floor():
+				velocity.y = -530.0
+				if am != null:
+					am.call(&"play_spatial_sfx", &"pounce_leap", global_position, -3.5, 1.18)
+			if im != null and bool(im.call(&"is_grab_just_pressed")):
+				trigger_emp_pulse()
+
+		State.BERSERK:
+			_berserk_timer -= delta
+			if _berserk_timer <= 0.0:
+				state = State.PATROL
+				_clock = 0.0
+			else:
+				_facing = 1.0 if dx >= 0.0 else -1.0
+				velocity.x = move_toward(velocity.x, _facing * stalk_speed * 1.35, 920.0 * delta)
+				_try_parkour_jump(true, dx, dy)
+				if absf(dx) <= 38.0 and absf(dy) <= 44.0 and target.has_method(&"die"):
+					target.die(&"electric", Vector2(_facing * 200.0, -155.0))
+
 	if not is_on_floor():
 		velocity.y = minf(840.0, velocity.y + GRAVITY * delta)
 	elif velocity.y > 0.0:
@@ -316,11 +417,13 @@ func _physics_process(delta: float) -> void:
 
 	_was_on_floor = is_on_floor()
 	move_and_slide()
-	if global_position.x < patrol_min_x:
-		global_position.x = patrol_min_x
+	var min_b: float = roam_min_x if state in [State.POSSESSED, State.BERSERK] else patrol_min_x
+	var max_b: float = roam_max_x if state in [State.POSSESSED, State.BERSERK] else patrol_max_x
+	if global_position.x < min_b:
+		global_position.x = min_b
 		velocity.x = maxf(0.0, velocity.x)
-	elif global_position.x > patrol_max_x:
-		global_position.x = patrol_max_x
+	elif global_position.x > max_b:
+		global_position.x = max_b
 		velocity.x = minf(0.0, velocity.x)
 
 	if not _was_on_floor and is_on_floor() and state != State.POUNCE:
@@ -351,6 +454,8 @@ func _enter_stalk(am: Node) -> void:
 
 func _can_see_target() -> bool:
 	if not is_instance_valid(target):
+		return false
+	if target.has_method(&"is_invulnerable") and bool(target.call(&"is_invulnerable")):
 		return false
 	if target.has_method(&"is_hidden_in_cover") and bool(target.call(&"is_hidden_in_cover")):
 		return false
@@ -450,6 +555,7 @@ func _update_legs(_delta: float) -> void:
 		_eye_glow.position = Vector2(_facing * 20.0, -34.0 + _body_bob)
 		_eye_glow.visible = state != State.STUNNED or (int(Time.get_ticks_msec() / 90) % 2 == 0)
 		_eye_glow.scale = Vector2.ONE * (0.50 if state in [State.WINDUP, State.POUNCE] else 0.34)
+		_eye_glow.modulate = Color("#5ceeff") if state == State.POSSESSED else (Color("#ff4646") if state == State.BERSERK else Color.WHITE)
 
 
 func _probe_ground(idx: int, local_x: float) -> float:
@@ -555,3 +661,11 @@ func _draw() -> void:
 		var a: float = clampf(float(s["life"]) / 0.6, 0.0, 1.0)
 		var p: Vector2 = s["pos"] as Vector2
 		draw_line(p, p + Vector2(4.0, -7.0), Color(accent_color, a), 2.0, true)
+
+	if _emp_wave > 0.0:
+		var r: float = (1.0 - _emp_wave) * 240.0
+		draw_arc(Vector2(0.0, -28.0), r, 0.0, TAU, 36, Color(0.36, 0.92, 1.0, _emp_wave * 0.85), 3.0, true)
+
+	if state == State.POSSESSED:
+		var ratio: float = clampf(_stability / max_stability, 0.0, 1.0)
+		draw_arc(Vector2(0.0, -68.0), 14.0, -PI * 0.5, -PI * 0.5 + TAU * ratio, 24, Color("#62f2ff", 0.92), 2.6, true)

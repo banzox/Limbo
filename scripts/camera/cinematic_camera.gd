@@ -130,6 +130,10 @@ func set_target(node: Node2D) -> void:
 	snap_to_target()
 
 
+func set_follow_target_smooth(new_target: Node2D) -> void:
+	_target = new_target
+
+
 func snap_to_target() -> void:
 	if _target == null or not is_instance_valid(_target):
 		_find_player_target()

@@ -19,16 +19,19 @@ var _button_pressed: Dictionary = {
 	&"jump": false,
 	&"grab": false,
 	&"crouch": false,
+	&"possess": false,
 }
 var _button_radii: Dictionary = {
 	&"jump": 48.0,
 	&"grab": 42.0,
 	&"crouch": 40.0,
+	&"possess": 44.0,
 }
 var _button_offsets: Dictionary = {
 	&"jump": Vector2.ZERO,
 	&"grab": Vector2.ZERO,
 	&"crouch": Vector2.ZERO,
+	&"possess": Vector2.ZERO,
 }
 var _edit_drag_id: int = -1
 var _edit_drag_button: StringName = &""
@@ -77,6 +80,7 @@ func reset_layout() -> void:
 		&"jump": Vector2.ZERO,
 		&"grab": Vector2.ZERO,
 		&"crouch": Vector2.ZERO,
+		&"possess": Vector2.ZERO,
 	}
 	_save_layout()
 	_queue_redraw()
@@ -230,13 +234,15 @@ func _get_button_center(btn_name: StringName) -> Vector2:
 			base = Vector2(-220.0, -88.0)
 		&"crouch":
 			base = Vector2(-118.0, -220.0)
+		&"possess":
+			base = Vector2(-228.0, -196.0)
 	var center: Vector2 = _safe_rect.end + base * _effective_scale + (_button_offsets.get(btn_name, Vector2.ZERO) as Vector2)
 	var edge: Vector2 = Vector2.ONE * float(_button_radii[btn_name]) * _effective_scale * 1.18
 	return center.clamp(_safe_rect.position + edge, _safe_rect.end - edge)
 
 
 func _find_button_at(pos: Vector2) -> StringName:
-	for btn_name in [&"jump", &"grab", &"crouch"]:
+	for btn_name in [&"jump", &"grab", &"crouch", &"possess"]:
 		var center: Vector2 = _get_button_center(btn_name)
 		var r: float = float(_button_radii[btn_name]) * _effective_scale * 1.18
 		if pos.distance_to(center) <= r:
@@ -269,13 +275,15 @@ func _on_canvas_draw() -> void:
 		_canvas.draw_circle(hint_center, 11.0 * _effective_scale, Color(0.86, 0.90, 0.98, _ui_opacity * 0.28))
 
 	# Draw right-hand translucent action buttons with procedural minimalist icons.
-	for btn_name in [&"jump", &"grab", &"crouch"]:
+	for btn_name in [&"jump", &"grab", &"crouch", &"possess"]:
 		var center: Vector2 = _get_button_center(btn_name)
 		var r: float = float(_button_radii[btn_name]) * _effective_scale
 		var pressed: bool = bool(_button_pressed.get(btn_name, false))
 		var alpha_mult: float = 1.65 if pressed else 1.0
 		var bg_col: Color = Color(0.07, 0.09, 0.13, clampf(_ui_opacity * 0.72 * alpha_mult, 0.0, 0.85))
 		var ring_col: Color = Color(0.92, 0.94, 1.0, clampf(_ui_opacity * 1.15 * alpha_mult, 0.0, 0.95))
+		if btn_name == &"possess":
+			ring_col = Color(0.46, 0.90, 1.0, clampf(_ui_opacity * 1.25 * alpha_mult, 0.0, 0.95))
 		if edit_mode:
 			ring_col = Color(1.0, 0.78, 0.40, 0.90)
 		_canvas.draw_circle(center, r, bg_col)
@@ -312,6 +320,12 @@ func _draw_button_icon(btn_name: StringName, c: Vector2, s: float, col: Color) -
 				c + Vector2(s * 0.85, -s * 0.35),
 			])
 			_canvas.draw_polyline(c_pts, col, 2.8, true)
+		&"possess":
+			# Spirit-eye & shadow vortex glyph
+			_canvas.draw_arc(c, s * 0.68, 0.0, TAU, 24, col, 2.2, true)
+			_canvas.draw_circle(c, s * 0.28, col)
+			_canvas.draw_line(c + Vector2(-s * 0.95, 0.0), c + Vector2(-s * 0.55, 0.0), col, 2.0, true)
+			_canvas.draw_line(c + Vector2(s * 0.55, 0.0), c + Vector2(s * 0.95, 0.0), col, 2.0, true)
 
 
 func _queue_redraw() -> void:
@@ -336,7 +350,7 @@ func _load_layout() -> void:
 	var layout: Dictionary = sm.call(&"get_touch_layout") as Dictionary
 	_ui_scale = clampf(float(layout.get("scale", 1.0)), 0.7, 1.5)
 	_ui_opacity = clampf(float(layout.get("opacity", 0.42)), 0.15, 0.85)
-	for btn_name in [&"jump", &"grab", &"crouch"]:
+	for btn_name in [&"jump", &"grab", &"crouch", &"possess"]:
 		var key: String = "%s_offset" % String(btn_name)
 		if layout.has(key) and layout[key] is Array:
 			var arr: Array = layout[key] as Array
@@ -351,7 +365,7 @@ func _save_layout() -> void:
 	var layout: Dictionary = sm.call(&"get_touch_layout") as Dictionary
 	layout["scale"] = _ui_scale
 	layout["opacity"] = _ui_opacity
-	for btn_name in [&"jump", &"grab", &"crouch"]:
+	for btn_name in [&"jump", &"grab", &"crouch", &"possess"]:
 		var off: Vector2 = _button_offsets.get(btn_name, Vector2.ZERO) as Vector2
 		layout["%s_offset" % String(btn_name)] = [off.x, off.y]
 	sm.call(&"set_touch_layout", layout)

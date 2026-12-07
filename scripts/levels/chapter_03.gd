@@ -6,6 +6,9 @@ const CHAPTER_ID: int = 3
 const TOTAL_EMBERS: int = 3
 const SPAWN: Vector2 = Vector2(110.0, 400.0)
 const BEACON_POS: Vector2 = Vector2(5880.0, 400.0)
+const HIVE_BG: Texture2D = preload("res://assets/campaigns/hive_bg.png")
+const CONCRETE_TEX: Texture2D = preload("res://assets/campaigns/concrete_tex.png")
+const STEEL_TEX: Texture2D = preload("res://assets/campaigns/rusted_steel_tex.png")
 
 @onready var backdrop: AtmosphericBackdrop = $AtmosphericBackdrop
 @onready var post_process: PostProcessLayer = get_node_or_null("PostProcessLayer") as PostProcessLayer
@@ -33,8 +36,14 @@ func _ready() -> void:
 
 	if backdrop != null:
 		backdrop.level_width = 6200.0
+		backdrop.custom_landscape = HIVE_BG
+		backdrop.biome_tint = Color(0.90, 0.98, 0.96, 1.0)
+		backdrop.weather_kind = 3
 		backdrop.safe_graphics = _safe_graphics
 		backdrop.recovery = GameManager.recovery_active
+		backdrop.refresh_biome()
+
+	ProceduralArt.apply_textured_terrain(world_geometry, CONCRETE_TEX, STEEL_TEX, Color(0.42, 0.66, 0.64, 0.65))
 
 	var decor: SilhouetteDecor = SilhouetteDecor.new()
 	decor.name = "SilhouetteDecor"

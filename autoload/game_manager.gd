@@ -29,9 +29,9 @@ signal camera_zone_exited(zone_id: StringName)
 signal collectible_found(level_id: int, collectible_id: String)
 
 const JOURNEY_ID: int = 1
-const ROOM_SCENE: String = "res://scenes/test/movement_test_room.tscn"
+const ROOM_SCENE: String = "res://scenes/levels/campaign_01_facility.tscn"
 const CHAPTER_SCENES: Array[String] = [
-	"res://scenes/test/movement_test_room.tscn",
+	"res://scenes/levels/campaign_01_facility.tscn",
 	"res://scenes/levels/chapter_02.tscn",
 	"res://scenes/levels/chapter_03.tscn",
 ]

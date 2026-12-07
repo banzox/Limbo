@@ -4,7 +4,7 @@ extends CanvasLayer
 enum Page { HOME, CHAPTERS, PAUSE, SETTINGS, RESTART, COMPLETE }
 
 const TITLE_FONT: Font = preload("res://assets/fonts/DejaVuSerif.ttf")
-const LANDSCAPE: Texture2D = preload("res://assets/landscapes/forest.tres")
+const LANDSCAPE: Texture2D = preload("res://assets/campaigns/containment_bg.png")
 const INK: Color = Color("#e1dfd1")
 const GOLD: Color = Color("#d7bc85")
 
@@ -31,7 +31,7 @@ const TEXTS: Dictionary = {
 		"beacon_restored": "Beacon Restored",
 		"embers_fmt": "Embers recovered   %d / %d",
 		"ch_title": "Chapters",
-		"ch1": "Chapter 1: Whispering Forest",
+		"ch1": "Chapter 1: Containment Sector",
 		"ch2": "Chapter 2: Iron Sanctuary",
 		"ch3": "Chapter 3: The Abyssal Hive",
 		"next_chapter": "Next Chapter",
@@ -82,7 +82,7 @@ const TEXTS: Dictionary = {
 		"beacon_restored": "أُضيئت المنارة",
 		"embers_fmt": "الجمر المستعاد   %d / %d",
 		"ch_title": "اختيار الفصل",
-		"ch1": "الفصل ١: الغابة الهامسة",
+		"ch1": "الفصل ١: قطاع الاحتواء",
 		"ch2": "الفصل ٢: المعبد الحديدي",
 		"ch3": "الفصل ٣: العش السحيق",
 		"next_chapter": "الفصل التالي",

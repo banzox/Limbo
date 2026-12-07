@@ -4,6 +4,7 @@ extends Node2D
 ## Heavy mechanical blast shutter that lowers when triggered so sliding Boy escapes while pursuers slam shut behind.
 
 signal closed_shut
+signal opened_up
 
 @export var door_height: float = 128.0
 @export var slide_gap: float = 44.0
@@ -14,6 +15,7 @@ signal closed_shut
 var closed: bool = false
 
 var _closing: bool = false
+var _opening: bool = false
 var _drop: float = 0.0
 var _door_body: StaticBody2D = null
 var _door_col: CollisionShape2D = null
@@ -36,19 +38,30 @@ func _ready() -> void:
 func reset_state() -> void:
 	closed = not start_open
 	_closing = false
+	_opening = false
 	_drop = door_height if closed else 0.0
 	_sync_collider()
 	queue_redraw()
 
 
 func set_active(enabled: bool) -> void:
-	if not enabled:
+	if enabled:
+		open()
+	else:
 		trigger_close()
+
+
+func open() -> void:
+	if not closed and not _closing:
+		return
+	_closing = false
+	_opening = true
 
 
 func trigger_close() -> void:
 	if closed or _closing:
 		return
+	_opening = false
 	_closing = true
 
 
@@ -58,6 +71,17 @@ func _physics_process(delta: float) -> void:
 		var player: Node2D = gm.get(&"active_player") as Node2D
 		if is_instance_valid(player) and player.global_position.x >= auto_close_trigger_x and absf(player.global_position.y - global_position.y) <= 130.0:
 			trigger_close()
+
+	if _opening:
+		_drop = maxf(0.0, _drop - close_speed * 1.35 * delta)
+		_sync_collider()
+		queue_redraw()
+		if _drop <= 0.5:
+			_drop = 0.0
+			_opening = false
+			closed = false
+			opened_up.emit()
+		return
 
 	if not _closing:
 		return

@@ -18,6 +18,9 @@ const CROSSFADE_ENDS: Array[float] = [1580.0, 3370.0, 4240.0]
 
 @export var level_width: float = 4800.0
 @export var accent_color: Color = Color(1.0, 0.82, 0.54, 1.0)
+@export var custom_landscape: Texture2D = null
+@export var biome_tint: Color = Color.WHITE
+@export var weather_kind: int = 0 # 0=MIST, 1=RAIN, 2=SNOW, 3=SPORES
 @export var far_col: Color = Color(0.145, 0.178, 0.240, 0.92)
 @export var mid_far_col: Color = Color(0.098, 0.118, 0.160, 0.95)
 @export var mid_near_col: Color = Color(0.068, 0.082, 0.112, 0.96)
@@ -54,7 +57,7 @@ func _process(delta: float) -> void:
 	var camera: Camera2D = get_viewport().get_camera_2d()
 	var center: Vector2 = camera.get_screen_center_position() if camera != null else Vector2.ZERO
 	_update_scenery(center)
-	var outdoor_depth: float = 1.0 - 0.91 * smoothstep(2730.0, 3420.0, journey_x)
+	var outdoor_depth: float = 1.0 if custom_landscape != null else (1.0 - 0.91 * smoothstep(2730.0, 3420.0, journey_x))
 	_mid_far_layer.modulate.a = 0.23 * outdoor_depth
 	_mid_near_layer.modulate.a = 0.39 * outdoor_depth
 	if recovery or _quality == 0 or _motes_canvas == null or _motes.is_empty():
@@ -66,12 +69,19 @@ func _process(delta: float) -> void:
 		pos += delta * vel.lerp(Vector2(-2.5, -18.0), underwater)
 		if pos.x < -200.0:
 			pos.x = level_width + 100.0
+		elif pos.x > level_width + 200.0:
+			pos.x = -150.0
 		if pos.y < 30.0:
 			pos.y = 580.0
 		elif pos.y > 590.0:
 			pos.y = 40.0
 		m["pos"] = pos
 	_motes_canvas.queue_redraw()
+
+
+func refresh_biome() -> void:
+	build_layers()
+	_apply_quality(_quality)
 
 
 func get_layer_count() -> int:
@@ -151,17 +161,27 @@ func build_layers() -> void:
 	_layer_nodes.append(mid_far_layer)
 	_mid_far_layer = mid_far_layer
 
-	for rx in [140.0, 620.0, 1180.0, 1740.0, 2340.0]:
-		var arch: Node2D = ProceduralArt.build_ruin_arch(135.0, 220.0, mid_far_col)
-		arch.position = Vector2(rx, 540.0)
-		mid_far_layer.add_child(arch)
+	if custom_landscape != null:
+		for px: float in [160.0, 660.0, 1180.0, 1740.0, 2320.0, 2880.0]:
+			var pier: Polygon2D = Polygon2D.new()
+			pier.color = mid_far_col
+			pier.polygon = PackedVector2Array([
+				Vector2(px - 22.0, -40.0), Vector2(px + 22.0, -40.0),
+				Vector2(px + 34.0, 620.0), Vector2(px - 34.0, 620.0),
+			])
+			mid_far_layer.add_child(pier)
+	else:
+		for rx in [140.0, 620.0, 1180.0, 1740.0, 2340.0]:
+			var arch: Node2D = ProceduralArt.build_ruin_arch(135.0, 220.0, mid_far_col)
+			arch.position = Vector2(rx, 540.0)
+			mid_far_layer.add_child(arch)
 
-	var tree_step: int = 2 if recovery else 1
-	for i in range(0, 16, tree_step):
-		var tx: float = -180.0 + float(i) * 195.0 + float((i * 47) % 50)
-		var tree: Node2D = ProceduralArt.build_gnarled_tree(260.0 + float((i * 61) % 90), 10.0, mid_far_col, 100 + i)
-		tree.position = Vector2(tx, 540.0)
-		mid_far_layer.add_child(tree)
+		var tree_step: int = 2 if recovery else 1
+		for i in range(0, 16, tree_step):
+			var tx: float = -180.0 + float(i) * 195.0 + float((i * 47) % 50)
+			var tree: Node2D = ProceduralArt.build_gnarled_tree(260.0 + float((i * 61) % 90), 10.0, mid_far_col, 100 + i)
+			tree.position = Vector2(tx, 540.0)
+			mid_far_layer.add_child(tree)
 
 	if not safe_graphics:
 		var fog_mat: ShaderMaterial = ShaderMaterial.new()
@@ -186,17 +206,39 @@ func build_layers() -> void:
 	_layer_nodes.append(mid_near_layer)
 	_mid_near_layer = mid_near_layer
 
-	for i in range(0, 18, tree_step):
-		var tx: float = -120.0 + float(i) * 178.0 + float((i * 37) % 45)
-		var h: float = 310.0 + float((i * 73) % 120)
-		var tree: Node2D = ProceduralArt.build_gnarled_tree(h, 14.0, mid_near_col, 300 + i)
-		tree.position = Vector2(tx, 620.0)
-		mid_near_layer.add_child(tree)
+	if custom_landscape != null:
+		for i: int in range(0, 14, 2 if recovery else 1):
+			var px: float = -80.0 + float(i) * 280.0 + float((i * 41) % 40)
+			var rib: Polygon2D = Polygon2D.new()
+			rib.color = mid_near_col
+			rib.polygon = PackedVector2Array([
+				Vector2(px - 18.0, -30.0), Vector2(px + 20.0, -30.0),
+				Vector2(px + 30.0, 640.0), Vector2(px - 28.0, 640.0),
+			])
+			mid_near_layer.add_child(rib)
+			if i % 2 == 0 and not recovery:
+				var wire: Line2D = Line2D.new()
+				wire.width = 2.0
+				wire.default_color = mid_near_col
+				var cpts: PackedVector2Array = PackedVector2Array()
+				for s: int in range(9):
+					var t: float = float(s) / 8.0
+					cpts.append(Vector2(px + t * 280.0, 82.0 + 4.0 * 44.0 * t * (1.0 - t)))
+				wire.points = cpts
+				mid_near_layer.add_child(wire)
+	else:
+		var tree_step_near: int = 2 if recovery else 1
+		for i in range(0, 18, tree_step_near):
+			var tx: float = -120.0 + float(i) * 178.0 + float((i * 37) % 45)
+			var h: float = 310.0 + float((i * 73) % 120)
+			var tree: Node2D = ProceduralArt.build_gnarled_tree(h, 14.0, mid_near_col, 300 + i)
+			tree.position = Vector2(tx, 620.0)
+			mid_near_layer.add_child(tree)
 
-		if i % 2 == 0 and not recovery:
-			var vine: Node2D = ProceduralArt.build_hanging_vine(95.0, mid_near_col, sway_mat, 500 + i)
-			vine.position = Vector2(tx + 24.0, 620.0 - h * 0.74)
-			mid_near_layer.add_child(vine)
+			if i % 2 == 0 and not recovery:
+				var vine: Node2D = ProceduralArt.build_hanging_vine(95.0, mid_near_col, sway_mat, 500 + i)
+				vine.position = Vector2(tx + 24.0, 620.0 - h * 0.74)
+				mid_near_layer.add_child(vine)
 
 	if not safe_graphics:
 		for gx in [220.0, 960.0, 1680.0, 2320.0]:
@@ -249,13 +291,32 @@ func build_layers() -> void:
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 	rng.seed = 808
 	_motes.clear()
-	for _i in range(0 if recovery else 65):
-		var is_ember: bool = rng.randf() < 0.25
+	var mote_count: int = 0 if recovery else (90 if weather_kind == 1 else (85 if weather_kind >= 2 else 65))
+	for _i in range(mote_count):
+		var vel_v: Vector2 = Vector2(rng.randf_range(-16.0, -5.0), rng.randf_range(-6.0, 5.0))
+		var r_val: float = rng.randf_range(1.0, 2.6)
+		var col_val: Color = Color(0.84, 0.89, 0.96, rng.randf_range(0.10, 0.26))
+		if weather_kind == 1:
+			vel_v = Vector2(rng.randf_range(-68.0, -45.0), rng.randf_range(340.0, 440.0))
+			r_val = 1.4
+			col_val = Color(0.68, 0.79, 0.90, rng.randf_range(0.18, 0.36))
+		elif weather_kind == 2:
+			vel_v = Vector2(rng.randf_range(-28.0, -10.0), rng.randf_range(32.0, 68.0))
+			r_val = rng.randf_range(1.2, 3.0)
+			col_val = Color(0.88, 0.93, 0.99, rng.randf_range(0.16, 0.42))
+		elif weather_kind == 3:
+			var is_bio: bool = rng.randf() < 0.45
+			vel_v = Vector2(rng.randf_range(-12.0, 8.0), rng.randf_range(-28.0, -10.0))
+			r_val = rng.randf_range(1.2, 2.8)
+			col_val = Color(0.38, 0.92, 0.82, rng.randf_range(0.22, 0.48)) if is_bio else Color(accent_color.r, accent_color.g, accent_color.b, rng.randf_range(0.16, 0.36))
+		else:
+			if rng.randf() < 0.25:
+				col_val = Color(accent_color.r, accent_color.g, accent_color.b, rng.randf_range(0.18, 0.42))
 		_motes.append({
 			"pos": Vector2(rng.randf_range(-200.0, level_width), rng.randf_range(40.0, 560.0)),
-			"vel": Vector2(rng.randf_range(-16.0, -5.0), rng.randf_range(-6.0, 5.0)),
-			"r": rng.randf_range(1.0, 2.6),
-			"col": Color(accent_color.r, accent_color.g, accent_color.b, rng.randf_range(0.18, 0.42)) if is_ember else Color(0.84, 0.89, 0.96, rng.randf_range(0.10, 0.26)),
+			"vel": vel_v,
+			"r": r_val,
+			"col": col_val,
 		})
 	_motes_canvas = Node2D.new()
 	_motes_canvas.name = "MotesCanvas"
@@ -298,6 +359,24 @@ func build_layers() -> void:
 
 
 func _update_scenery(center: Vector2) -> void:
+	var viewport_size: Vector2 = get_viewport_rect().size
+	if custom_landscape != null:
+		if _scenery.texture != custom_landscape:
+			_scenery.texture = custom_landscape
+		_scenery.self_modulate = biome_tint
+		var texture_size: Vector2 = _scenery.texture.get_size()
+		var padded_size: Vector2 = viewport_size + Vector2(96.0, 56.0)
+		var zoom: float = maxf(padded_size.x / maxf(1.0, texture_size.x), padded_size.y / maxf(1.0, texture_size.y))
+		_scenery.scale = Vector2(zoom, zoom)
+		var drift: Vector2 = Vector2(
+			clampf((level_width * 0.5 - center.x) * 0.018, -42.0, 42.0),
+			clampf((370.0 - center.y) * 0.08, -18.0, 18.0),
+		)
+		_scenery.position = viewport_size * 0.5 + drift
+		_scenery_crossfade.visible = false
+		return
+
+	_scenery.self_modulate = Color.WHITE
 	var region: int = 0
 	while region < CROSSFADE_ENDS.size() and journey_x >= CROSSFADE_ENDS[region]:
 		region += 1
@@ -305,7 +384,6 @@ func _update_scenery(center: Vector2) -> void:
 	if region < CROSSFADE_STARTS.size():
 		blend = smoothstep(CROSSFADE_STARTS[region], CROSSFADE_ENDS[region], journey_x)
 
-	var viewport_size: Vector2 = get_viewport_rect().size
 	_place_landscape(_scenery, region, center, viewport_size)
 	_scenery_crossfade.visible = blend > 0.0
 	if blend > 0.0:
@@ -337,7 +415,10 @@ func _on_motes_draw() -> void:
 		tint = tint.lerp(Color(0.58, 0.84, 0.89, 0.38), underwater)
 		tint.a *= 0.67 + 0.33 * sin(_mote_phase * 1.8 + index * 2.0)
 		var point: Vector2 = mote["pos"]
-		_motes_canvas.draw_circle(point, float(mote["r"]), tint, true, -1.0, true)
+		if weather_kind == 1 and underwater < 0.5:
+			_motes_canvas.draw_line(point, point + Vector2(-4.5, 16.0), tint, 1.3, true)
+		else:
+			_motes_canvas.draw_circle(point, float(mote["r"]), tint, true, -1.0, true)
 
 
 func _apply_quality(preset: int) -> void:

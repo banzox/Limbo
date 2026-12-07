@@ -105,7 +105,7 @@ func set_simulated_input(axis: Vector2, buttons: Dictionary = {}, active: bool =
 		clear_simulated_input()
 		return
 
-	var tracked: Array[StringName] = [&"jump", &"grab", &"crouch"]
+	var tracked: Array[StringName] = [&"jump", &"grab", &"crouch", &"possess"]
 	for action in tracked:
 		var next_pressed: bool = bool(buttons.get(String(action), buttons.get(action, false)))
 		var prev_pressed: bool = bool(_sim_held.get(action, false))
@@ -164,6 +164,14 @@ func is_crouch_pressed() -> bool:
 
 func is_crouch_just_pressed() -> bool:
 	return _is_action_just_pressed(&"crouch")
+
+
+func is_possess_pressed() -> bool:
+	return _is_action_pressed(&"possess")
+
+
+func is_possess_just_pressed() -> bool:
+	return _is_action_just_pressed(&"possess")
 
 
 func is_dive_pressed() -> bool:
@@ -254,6 +262,7 @@ func _ensure_input_actions() -> void:
 		&"jump": [KEY_SPACE, KEY_Z],
 		&"grab": [KEY_SHIFT, KEY_E, KEY_F, KEY_X],
 		&"crouch": [KEY_CTRL, KEY_C, KEY_S, KEY_DOWN],
+		&"possess": [KEY_Q, KEY_V],
 		&"pause": [KEY_ESCAPE],
 		&"debug_toggle": [KEY_F1],
 		&"touch_toggle": [KEY_F2],
@@ -266,3 +275,7 @@ func _ensure_input_actions() -> void:
 				var ev: InputEventKey = InputEventKey.new()
 				ev.keycode = int(key_code) as Key
 				InputMap.action_add_event(action_name, ev)
+			if action_name == &"possess":
+				var mb: InputEventMouseButton = InputEventMouseButton.new()
+				mb.button_index = MOUSE_BUTTON_RIGHT
+				InputMap.action_add_event(action_name, mb)
